@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace SmartOrderSystem.ViewModels
 {
-    // Para sa "My Orders" list (Index) - isang card per order
     public class CustomerOrderCardViewModel
     {
         public int OrderId { get; set; }
@@ -13,7 +12,6 @@ namespace SmartOrderSystem.ViewModels
         public decimal TotalAmount { get; set; }
         public string Status { get; set; } = "Pending";
 
-        // Preview lang ng unang item (para sa list card, gaya ng mockup)
         public string? FirstItemName { get; set; }
         public string? FirstItemImagePath { get; set; }
         public string? FirstItemBrand { get; set; }
@@ -39,7 +37,6 @@ namespace SmartOrderSystem.ViewModels
         public List<CustomerOrderCardViewModel> Orders { get; set; } = new();
     }
 
-    // Para sa Order Details (customer side) - may timeline
     public class CustomerOrderItemViewModel
     {
         public int ShoeId { get; set; }

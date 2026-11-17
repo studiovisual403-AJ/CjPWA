@@ -1506,3 +1506,59 @@ a.shop-logo, a.shop-logo:hover {
     .od-step-label { font-size: .7rem; }
     .od-step-time { display: none; }
 }
+
+/* ===== Mobile fixes (customer side) ===== */
+
+/* Restore mobile rules that were overridden by the base rules above */
+@media (max-width: 991.98px) {
+    .shop-container { padding-left: 1rem; padding-right: 1rem; }
+    .hero-title { font-size: 1.8rem; }
+    .hero-shoe-img { max-width: 280px; margin-top: 20px; }
+}
+
+/* Header + subnav */
+@media (max-width: 767.98px) {
+    .shop-navbar .shop-container { flex-wrap: wrap; row-gap: 8px; }
+    .shop-navbar .shop-container > form {
+        order: 3;
+        flex: 1 1 100%;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+    .shop-logo { font-size: 1.3rem; }
+
+    .shop-subnav .shop-container {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 20px;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+    .shop-subnav a { flex: 0 0 auto; }
+}
+
+/* Panels, cart rows, checkout stepper */
+@media (max-width: 575.98px) {
+    :root { --shop-panel-top: 230px; }
+
+    .shop-notif-panel,
+    .shop-account-panel {
+        position: fixed;
+        top: var(--shop-panel-top);
+        left: 12px;
+        right: 12px;
+        width: auto;
+        margin-top: 0;
+        max-height: calc(100vh - var(--shop-panel-top) - 12px);
+    }
+
+    .cart-item-row { flex-wrap: wrap; gap: 10px 12px; padding: 14px; }
+    .cart-item-img { width: 64px; height: 64px; }
+    .cart-item-info { flex: 1 1 0; min-width: 120px; }
+    .cart-item-price { min-width: 0; }
+    .cart-qty-btn { width: 36px; height: 36px; }
+    .cart-remove-btn { min-width: 36px; min-height: 36px; }
+
+    .checkout-stepper .step { gap: 6px; font-size: 0.8rem; }
+    .checkout-stepper .step-line { margin: 0 6px; min-width: 12px; }
+}

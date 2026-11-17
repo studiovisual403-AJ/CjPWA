@@ -74,7 +74,7 @@ namespace SmartOrderSystem.Controllers
             return (int)Math.Max(0L, (long)inventoryQuantity - heldQuantity);
         }
 
-        // GET: /Reservation - "My Reservations" page
+        // GET: /Reservation - "My Reservations"
         public async Task<IActionResult> Index(string? tab, string? sort)
         {
             await UpdateExpiredReservationsAsync();
@@ -180,7 +180,7 @@ namespace SmartOrderSystem.Controllers
 
             await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
 
-            // LOCK muna: kung dalawang customer ang sabay mag-reserve ng huling pares, ang isa ay maghihintay
+            // LOCK DATABASE IF 2 OR MORE CUSTOMERS AT THE SAME TIME ORDER
             var locked = await _context.LockInventoryRowsAsync(new[] { inventoryId });
             if (!locked.TryGetValue(inventoryId, out var inventory))
             {

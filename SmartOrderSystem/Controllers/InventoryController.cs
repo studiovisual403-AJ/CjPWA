@@ -34,19 +34,18 @@ namespace SmartOrderSystem.Controllers
         public async Task<IActionResult> Index(int page = 1)
         {
             page = Math.Max(1, page);
-            int pageSize = 10; // 10 rows ng sapatos lang kada pahina
+            int pageSize = 10;
             int totalRecords = await _context.ShoeCatalogs.CountAsync();
             int totalPages = Math.Max(1, (int)Math.Ceiling((double)totalRecords / pageSize));
             page = Math.Min(page, totalPages);
 
-            // B. DATABASE PAGINATION: Kumuha LANG ng 10 produkto na para sa page na ito
+            // DATABASE PAGINATION
             var paginatedCatalog = await _context.ShoeCatalogs
                 .OrderBy(c => c.shoe_id)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
 
-            // C. Kunin lang ang mga inventory rows na KABILANG sa 10 produktong nakuha natin sa itaas
             var targetShoeIds = paginatedCatalog.Select(c => c.shoe_id).ToList();
             var inventoryItems = await _context.ShoeInventories
                 .Where(x => targetShoeIds.Contains(x.shoe_id))
@@ -58,7 +57,6 @@ namespace SmartOrderSystem.Controllers
             var paginatedRows = new List<InventoryMatrixRow>();
             var targetSizes = GetTargetSizes();
 
-            // D. Buuin ang Matrix para sa 10 produktong ito lang
             foreach (var item in paginatedCatalog)
             {
                 var row = new InventoryMatrixRow
@@ -73,7 +71,6 @@ namespace SmartOrderSystem.Controllers
 
                 foreach (var size in targetSizes)
                 {
-                    // FIX 1: Pinalitan ang "G29" ng kasalukuyang `size` mula sa loop
                     stockByShoeAndSize.TryGetValue((item.shoe_id, size), out var quantity);
                     row.StockBySize[size] = quantity;
                 }
@@ -81,7 +78,6 @@ namespace SmartOrderSystem.Controllers
                 paginatedRows.Add(row);
             }
 
-            // E. Para sa Dashboard Summary Cards
             int totalItems = await _context.ShoeInventories.SumAsync(x => x.quantity_in_stock);
             int lowStockCount = await _context.ShoeInventories.CountAsync(x => x.quantity_in_stock > 0 && x.quantity_in_stock <= 5);
             int outOfStockCount = await _context.ShoeInventories.CountAsync(x => x.quantity_in_stock == 0);
@@ -101,7 +97,7 @@ namespace SmartOrderSystem.Controllers
             return View(viewModel);
         }
 
-        // 2. RESTOCK: may row lock para hindi magkamali ang bilang kapag sabay ang restock/order
+        // 2. RESTOCK
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Restock(string Sku, decimal Size, int Quantity)

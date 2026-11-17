@@ -72,7 +72,6 @@
         }
     });
 
-    // Ibalik ang button kapag bumalik ang user gamit ang Back (bfcache)
     window.addEventListener('pageshow', function (e) {
         if (e.persisted && placeBtn) {
             placeBtn.disabled = false;

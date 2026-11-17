@@ -863,7 +863,7 @@ button[type="submit"].btn-secondary:hover {
 /* Notify button (kapareho ng style ng ibang oa-action-btn) */
 .oa-action-btn.oa-notify { border-color: #1565c0; color: #1565c0; }
 .oa-action-btn.oa-notify:hover:not(:disabled) { background: #e8f1fd; }
-.oa-action-btn.oa-notify .oa-action-icon { color: #1565c0; }dote
+.oa-action-btn.oa-notify .oa-action-icon { color: #1565c0; }
 
 /* ===== Admin notification bell styles (nb-) — Used by: Views/Shared/Components/AdminNotificationBell/Default.cshtml, wwwroot/js/admin-notification-bell.js ===== */
 .nb-root { position: relative; }
@@ -3114,4 +3114,30 @@ button[type="submit"].btn-secondary:hover {
 .modal-footer {
     padding-top: 16px;
     padding-bottom: 16px;
+}
+
+.sq-wrap { display: flex; justify-content: center; padding: 48px 16px; }
+.sq-card { width: 100%; max-width: 480px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 32px; }
+.sq-title { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+.sq-sub { margin: 0 0 24px; color: #6b7280; font-size: 14px; }
+.sq-group { margin-bottom: 20px; }
+.sq-label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.sq-select, .sq-input { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; box-sizing: border-box; }
+.sq-input { margin-top: 8px; }
+.sq-btn { width: 100%; padding: 12px; border: 0; border-radius: 8px; background: #111827; color: #fff; font-weight: 600; cursor: pointer; }
+.sq-error, .sq-field-error { color: #dc2626; font-size: 13px; }
+
+/* ===== Login/register: scrollable, single column on mobile ===== */
+.admin-login-body {
+    height: auto;
+    min-height: 100vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+.split-container { height: auto; min-height: 100vh; }
+.right-panel { padding: 32px 0; }
+@media (max-width: 768px) {
+    .split-container { flex-direction: column; }
+    .left-panel { display: none; }
+    .right-panel { flex: 1 1 auto; align-items: flex-start; }
 }

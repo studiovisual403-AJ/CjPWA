@@ -1,10 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using SmartOrderSystem.Data;
+using SmartOrderSystem.Helpers;
 using SmartOrderSystem.Models;
 using SmartOrderSystem.ViewModels;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.Json;
 using BCrypt.Net;
 
 namespace SmartOrderSystem.Controllers
@@ -14,13 +17,23 @@ namespace SmartOrderSystem.Controllers
     {
         private const string ResetEmailKey = "ResetEmail";
         private const string ResetVerifiedAtKey = "ResetVerifiedAt";
+        private const string PendingRegistrationKey = "PendingRegistration";
+        private const int MaxResetAnswerAttempts = 5;
+
         private static readonly TimeSpan ResetAuthorizationLifetime = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan ResetAnswerLockoutDuration = TimeSpan.FromMinutes(15);
-        private const int MaxResetAnswerAttempts = 5;
+        private static readonly TimeSpan PendingRegistrationLifetime = TimeSpan.FromMinutes(30);
+
         private readonly ApplicationDbContext _context;
 
-        public AccountController(ApplicationDbContext context) { _context = context; }
+        public AccountController(ApplicationDbContext context)
+        {
+            _context = context;
+        }
 
+        // ============================
+        // LOGIN / LOGOUT
+        // ============================
         [HttpGet]
         public IActionResult Login()
         {
@@ -48,8 +61,14 @@ namespace SmartOrderSystem.Controllers
 
             if (customer != null)
             {
-                try { passwordValid = BCrypt.Net.BCrypt.Verify(model.Password, customer.password_hash); }
-                catch (ArgumentException) { passwordValid = false; }
+                try
+                {
+                    passwordValid = BCrypt.Net.BCrypt.Verify(model.Password, customer.password_hash);
+                }
+                catch (ArgumentException)
+                {
+                    passwordValid = false;
+                }
             }
 
             if (customer != null && passwordValid)
@@ -73,6 +92,9 @@ namespace SmartOrderSystem.Controllers
             return RedirectToAction("Login", "Account");
         }
 
+        // ============================
+        // FORGOT PASSWORD
+        // ============================
         [HttpGet]
         public IActionResult ForgotPassword()
         {
@@ -84,18 +106,23 @@ namespace SmartOrderSystem.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult ForgotPassword(ForgotPasswordViewModel model)
         {
-            if (!ModelState.IsValid) { ViewBag.ControllerName = "Account"; return View(model); }
+            if (!ModelState.IsValid)
+            {
+                ViewBag.ControllerName = "Account";
+                return View(model);
+            }
 
             var email = model.Email.Trim();
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
+
             HttpContext.Session.Remove(ResetEmailKey);
             HttpContext.Session.Remove(ResetVerifiedAtKey);
+
             if (customer != null)
             {
                 HttpContext.Session.SetString(ResetEmailKey, customer.email);
             }
 
-            // Keep the initial response identical for known and unknown email addresses.
             ViewBag.ResetRequestSubmitted = true;
             return View(model);
         }
@@ -104,12 +131,31 @@ namespace SmartOrderSystem.Controllers
         public IActionResult SecurityQuestions()
         {
             var email = HttpContext.Session.GetString(ResetEmailKey);
-            if (string.IsNullOrEmpty(email)) { return RedirectToAction("ForgotPassword"); }
+            if (string.IsNullOrEmpty(email))
+            {
+                return RedirectToAction("ForgotPassword");
+            }
+
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
-            if (customer == null) { return RedirectToAction("ForgotPassword"); }
+            if (customer == null)
+            {
+                return RedirectToAction("ForgotPassword");
+            }
+
             var userSecurityAnswer = _context.UserSecurityAnswers.FirstOrDefault(usa => usa.customer_id == customer.customer_id);
-            if (userSecurityAnswer == null) { return RedirectToAction("ForgotPassword"); }
-            var model = new SecurityQuestionViewModel { Email = customer.email, Question1Text = userSecurityAnswer.question_1, Question2Text = userSecurityAnswer.question_2 };
+            if (userSecurityAnswer == null)
+            {
+                return RedirectToAction("ForgotPassword");
+            }
+
+            var model = new SecurityQuestionViewModel
+            {
+                Email = customer.email,
+                Question1Text = userSecurityAnswer.question_1,
+                Question2Text = userSecurityAnswer.question_2,
+                Question3Text = userSecurityAnswer.question_3 ?? string.Empty
+            };
+
             return View("VerifySecurityQuestion", model);
         }
 
@@ -118,15 +164,33 @@ namespace SmartOrderSystem.Controllers
         public IActionResult VerifyAnswers(SecurityQuestionViewModel model)
         {
             var email = HttpContext.Session.GetString(ResetEmailKey);
-            if (string.IsNullOrEmpty(email)) { return RedirectToAction("ForgotPassword"); }
+            if (string.IsNullOrEmpty(email))
+            {
+                return RedirectToAction("ForgotPassword");
+            }
+
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
-            if (customer == null) { return RedirectToAction("ForgotPassword"); }
+            if (customer == null)
+            {
+                return RedirectToAction("ForgotPassword");
+            }
+
             var userSecurityAnswer = _context.UserSecurityAnswers.FirstOrDefault(usa => usa.customer_id == customer.customer_id);
-            if (userSecurityAnswer == null) { return RedirectToAction("ForgotPassword"); }
+            if (userSecurityAnswer == null)
+            {
+                return RedirectToAction("ForgotPassword");
+            }
+
             model.Email = customer.email;
             model.Question1Text = userSecurityAnswer.question_1;
             model.Question2Text = userSecurityAnswer.question_2;
-            if (!ModelState.IsValid) { return View("VerifySecurityQuestion", model); }
+            model.Question3Text = userSecurityAnswer.question_3 ?? string.Empty;
+
+            if (!ModelState.IsValid)
+            {
+                return View("VerifySecurityQuestion", model);
+            }
+
             if (customer.reset_answer_locked_until.HasValue && customer.reset_answer_locked_until > DateTime.UtcNow)
             {
                 ModelState.AddModelError(string.Empty, "Too many incorrect attempts. Please try again later.");
@@ -135,27 +199,33 @@ namespace SmartOrderSystem.Controllers
 
             bool isAnswer1Correct;
             bool isAnswer2Correct;
+            bool isAnswer3Correct;
+
             try
             {
                 isAnswer1Correct = BCrypt.Net.BCrypt.Verify(NormalizeSecurityAnswer(model.Answer1), userSecurityAnswer.answer_1_hash);
                 isAnswer2Correct = BCrypt.Net.BCrypt.Verify(NormalizeSecurityAnswer(model.Answer2), userSecurityAnswer.answer_2_hash);
+                isAnswer3Correct = BCrypt.Net.BCrypt.Verify(NormalizeSecurityAnswer(model.Answer3), userSecurityAnswer.answer_3_hash);
             }
             catch (ArgumentException)
             {
                 isAnswer1Correct = false;
                 isAnswer2Correct = false;
+                isAnswer3Correct = false;
             }
 
-            if (isAnswer1Correct && isAnswer2Correct)
+            if (isAnswer1Correct && isAnswer2Correct && isAnswer3Correct)
             {
                 customer.reset_answer_failed_attempts = 0;
                 customer.reset_answer_locked_until = null;
                 _context.SaveChanges();
+
                 HttpContext.Session.SetString(ResetVerifiedAtKey, DateTimeOffset.UtcNow.ToString("O"));
                 return RedirectToAction("ResetPasswordForm");
             }
 
             customer.reset_answer_failed_attempts++;
+
             if (customer.reset_answer_failed_attempts >= MaxResetAnswerAttempts)
             {
                 customer.reset_answer_failed_attempts = 0;
@@ -164,8 +234,9 @@ namespace SmartOrderSystem.Controllers
             }
             else
             {
-                ModelState.AddModelError(string.Empty, "One or both security answers are incorrect.");
+                ModelState.AddModelError(string.Empty, "One or more security answers are incorrect.");
             }
+
             _context.SaveChanges();
             return View("VerifySecurityQuestion", model);
         }
@@ -174,7 +245,12 @@ namespace SmartOrderSystem.Controllers
         public IActionResult ResetPasswordForm()
         {
             var email = HttpContext.Session.GetString(ResetEmailKey);
-            if (string.IsNullOrEmpty(email) || !IsResetAuthorizationValid()) { ClearResetState(); return RedirectToAction("ForgotPassword"); }
+            if (string.IsNullOrEmpty(email) || !IsResetAuthorizationValid())
+            {
+                ClearResetState();
+                return RedirectToAction("ForgotPassword");
+            }
+
             var model = new ResetPasswordViewModel { Email = email };
             return View("ResetPassword", model);
         }
@@ -184,21 +260,36 @@ namespace SmartOrderSystem.Controllers
         public IActionResult UpdatePassword(ResetPasswordViewModel model)
         {
             var email = HttpContext.Session.GetString(ResetEmailKey);
-            if (string.IsNullOrEmpty(email) || !IsResetAuthorizationValid()) { ClearResetState(); return RedirectToAction("ForgotPassword"); }
+            if (string.IsNullOrEmpty(email) || !IsResetAuthorizationValid())
+            {
+                ClearResetState();
+                return RedirectToAction("ForgotPassword");
+            }
+
             model.Email = email;
-            if (!ModelState.IsValid) { return View("ResetPassword", model); }
+
+            if (!ModelState.IsValid)
+            {
+                return View("ResetPassword", model);
+            }
+
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
             if (customer != null)
             {
                 customer.password_hash = BCrypt.Net.BCrypt.HashPassword(model.NewPassword);
                 _context.SaveChanges();
+
                 ClearResetState();
                 TempData["Success"] = "Password successfully reset! You can now log in.";
                 return RedirectToAction("Login");
             }
+
             return RedirectToAction("ForgotPassword");
         }
 
+        // ============================
+        // REGISTER ACCOUNT
+        // ============================
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult Register(string FullName, string Email, string ContactNumber, string Password, bool ReceivePromotions = false)
@@ -209,44 +300,136 @@ namespace SmartOrderSystem.Controllers
             Password ??= string.Empty;
 
             if (FullName.Length < 2 || FullName.Length > 100)
+            {
                 ModelState.AddModelError(string.Empty, "Full name must be between 2 and 100 characters.");
+            }
+
             if (!new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(Email))
+            {
                 ModelState.AddModelError(string.Empty, "Enter a valid email address.");
+            }
+
             if (!System.Text.RegularExpressions.Regex.IsMatch(ContactNumber, @"^[0-9+()\-\s]{7,20}$"))
+            {
                 ModelState.AddModelError(string.Empty, "Enter a valid contact number.");
+            }
+
             if (Password.Length < 8 || !Password.Any(char.IsUpper) || !Password.Any(char.IsLower) || !Password.Any(char.IsDigit))
+            {
                 ModelState.AddModelError(string.Empty, "Password must be at least 8 characters and include uppercase, lowercase, and a number.");
+            }
 
             if (!ModelState.IsValid)
             {
-                ViewBag.Title = "Customer Login";
-                ViewBag.ShowRegister = true;
-                ViewBag.ControllerName = "Account";
-                return View("~/Views/Shared/_Login.cshtml");
+                return ReturnToRegister(FullName, Email, ContactNumber, ReceivePromotions);
             }
 
             if (_context.Customers.Any(c => c.email.Trim().ToLower() == Email.ToLower()))
             {
                 ModelState.AddModelError(string.Empty, "Email is already registered.");
-                ViewBag.Title = "Customer Login";
-                ViewBag.ShowRegister = true;
-                ViewBag.ControllerName = "Account";
-                return View("~/Views/Shared/_Login.cshtml");
+                return ReturnToRegister(FullName, Email, ContactNumber, ReceivePromotions);
             }
 
-            var newCustomer = new Customer
+            var pending = new PendingRegistration
             {
-                full_name = FullName,
-                email = Email,
-                contact_number = ContactNumber,
-                receive_promotions = ReceivePromotions,
-                promo_consent_at = ReceivePromotions ? DateTime.Now : null,
-                password_hash = BCrypt.Net.BCrypt.HashPassword(Password)
+                FullName = FullName,
+                Email = Email,
+                ContactNumber = ContactNumber,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(Password),
+                ReceivePromotions = ReceivePromotions,
+                CreatedAt = DateTime.Now
             };
 
-            _context.Customers.Add(newCustomer);
-            _context.SaveChanges();
+            HttpContext.Session.SetString(PendingRegistrationKey, JsonSerializer.Serialize(pending));
 
+            return RedirectToAction(nameof(SetupSecurityQuestions));
+        }
+
+        // ============================
+        // REGISTER QUESTION
+        // ============================
+        [HttpGet]
+        public IActionResult SetupSecurityQuestions()
+        {
+            if (GetPendingRegistration() == null)
+            {
+                return BackToRegister("Your registration session expired. Please register again.");
+            }
+
+            return View(new SecurityQuestionsSetupViewModel());
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult SetupSecurityQuestions(SecurityQuestionsSetupViewModel model)
+        {
+            var pending = GetPendingRegistration();
+            if (pending == null)
+            {
+                return BackToRegister("Your registration session expired. Please register again.");
+            }
+
+            var chosen = new[] { model.Question1, model.Question2, model.Question3 };
+
+            if (chosen.Any(q => !SecurityQuestionBank.Questions.Contains(q)))
+            {
+                ModelState.AddModelError(string.Empty, "Please choose a valid question for each field.");
+            }
+            else if (chosen.Distinct().Count() != 3)
+            {
+                ModelState.AddModelError(string.Empty, "Each question can only be chosen once.");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return View(model);
+            }
+
+            if (_context.Customers.Any(c => c.email.Trim().ToLower() == pending.Email.ToLower()))
+            {
+                HttpContext.Session.Remove(PendingRegistrationKey);
+                return BackToRegister("Email is already registered.");
+            }
+
+            using var tx = _context.Database.BeginTransaction();
+
+            try
+            {
+                var newCustomer = new Customer
+                {
+                    full_name = pending.FullName,
+                    email = pending.Email,
+                    contact_number = pending.ContactNumber,
+                    receive_promotions = pending.ReceivePromotions,
+                    promo_consent_at = pending.ReceivePromotions ? DateTime.Now : null,
+                    password_hash = pending.PasswordHash
+                };
+
+                _context.Customers.Add(newCustomer);
+                _context.SaveChanges();
+
+                _context.UserSecurityAnswers.Add(new UserSecurityAnswer
+                {
+                    customer_id = newCustomer.customer_id,
+                    question_1 = model.Question1,
+                    answer_1_hash = BCrypt.Net.BCrypt.HashPassword(NormalizeSecurityAnswer(model.Answer1)),
+                    question_2 = model.Question2,
+                    answer_2_hash = BCrypt.Net.BCrypt.HashPassword(NormalizeSecurityAnswer(model.Answer2)),
+                    question_3 = model.Question3,
+                    answer_3_hash = BCrypt.Net.BCrypt.HashPassword(NormalizeSecurityAnswer(model.Answer3))
+                });
+
+                _context.SaveChanges();
+                tx.Commit();
+            }
+            catch (DbUpdateException)
+            {
+                tx.Rollback();
+                ModelState.AddModelError(string.Empty, "Could not create your account. Please try again.");
+                return View(model);
+            }
+
+            HttpContext.Session.Remove(PendingRegistrationKey);
             TempData["Success"] = "Account successfully created! You can now log in.";
             return RedirectToAction("Login");
         }
@@ -298,6 +481,9 @@ namespace SmartOrderSystem.Controllers
             return View(model);
         }
 
+        // ============================
+        // ADDRESSES
+        // ============================
         [HttpGet]
         public IActionResult MyAddresses()
         {
@@ -326,26 +512,36 @@ namespace SmartOrderSystem.Controllers
         public IActionResult AddAddress()
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("CustomerUser")))
+            {
                 return RedirectToAction("Login", "Account");
+            }
+
             return RedirectToAction(nameof(MyAddresses));
         }
 
-        // ============================
         // ADDRESS: GET single (for Edit modal, AJAX)
-        // ============================
         [HttpGet]
         public IActionResult GetAddress(int id)
         {
             var email = HttpContext.Session.GetString("CustomerUser");
-            if (string.IsNullOrEmpty(email)) return Unauthorized();
+            if (string.IsNullOrEmpty(email))
+            {
+                return Unauthorized();
+            }
 
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
-            if (customer == null) return Unauthorized();
+            if (customer == null)
+            {
+                return Unauthorized();
+            }
 
             var address = _context.CustomerAddresses
                 .FirstOrDefault(a => a.address_id == id && a.customer_id == customer.customer_id);
 
-            if (address == null) return NotFound();
+            if (address == null)
+            {
+                return NotFound();
+            }
 
             return Json(new
             {
@@ -362,18 +558,22 @@ namespace SmartOrderSystem.Controllers
             });
         }
 
-        // ============================
-        // ADDRESS: Add / Edit (same form, iisang modal)
-        // ============================
+        // ADDRESS: Add / Edit (same form)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult SaveAddress(AddressFormViewModel form)
         {
             var email = HttpContext.Session.GetString("CustomerUser");
-            if (string.IsNullOrEmpty(email)) return RedirectToAction("Login", "Account");
+            if (string.IsNullOrEmpty(email))
+            {
+                return RedirectToAction("Login", "Account");
+            }
 
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
-            if (customer == null) return RedirectToAction("Login", "Account");
+            if (customer == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
 
             if (!ModelState.IsValid)
             {
@@ -386,7 +586,10 @@ namespace SmartOrderSystem.Controllers
                 var existing = _context.CustomerAddresses
                     .FirstOrDefault(a => a.address_id == form.AddressId && a.customer_id == customer.customer_id);
 
-                if (existing == null) return NotFound();
+                if (existing == null)
+                {
+                    return NotFound();
+                }
 
                 existing.address_type = form.AddressType;
                 existing.recipient_name = form.RecipientName;
@@ -418,7 +621,7 @@ namespace SmartOrderSystem.Controllers
                     street_address = form.StreetAddress,
                     postal_code = form.PostalCode,
                     landmark = form.Landmark,
-                    is_default = !hasAnyAddress, // unang address ng customer, gawing default
+                    is_default = !hasAnyAddress,
                     created_at = DateTime.Now,
                     updated_at = DateTime.Now
                 };
@@ -431,23 +634,30 @@ namespace SmartOrderSystem.Controllers
             return RedirectToAction("MyAddresses");
         }
 
-        // ============================
         // ADDRESS: Delete
-        // ============================
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult DeleteAddress(int id)
         {
             var email = HttpContext.Session.GetString("CustomerUser");
-            if (string.IsNullOrEmpty(email)) return RedirectToAction("Login", "Account");
+            if (string.IsNullOrEmpty(email))
+            {
+                return RedirectToAction("Login", "Account");
+            }
 
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
-            if (customer == null) return RedirectToAction("Login", "Account");
+            if (customer == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
 
             var address = _context.CustomerAddresses
                 .FirstOrDefault(a => a.address_id == id && a.customer_id == customer.customer_id);
 
-            if (address == null) return NotFound();
+            if (address == null)
+            {
+                return NotFound();
+            }
 
             var wasDefault = address.is_default;
 
@@ -456,14 +666,12 @@ namespace SmartOrderSystem.Controllers
                 _context.CustomerAddresses.Remove(address);
                 _context.SaveChanges();
             }
-            catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+            catch (DbUpdateException)
             {
-                // Malamang may existing order na naka-link sa address_id na ito (foreign key constraint)
                 TempData["Error"] = "This address can't be deleted because it's linked to an existing order.";
                 return RedirectToAction("MyAddresses");
             }
 
-            // Kung na-delete yung default, gawing default na lang ang pinakabagong natira
             if (wasDefault)
             {
                 var next = _context.CustomerAddresses
@@ -482,25 +690,32 @@ namespace SmartOrderSystem.Controllers
             return RedirectToAction("MyAddresses");
         }
 
-        // ============================
         // ADDRESS: Set as Default
-        // ============================
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult SetDefaultAddress(int id)
         {
             var email = HttpContext.Session.GetString("CustomerUser");
-            if (string.IsNullOrEmpty(email)) return RedirectToAction("Login", "Account");
+            if (string.IsNullOrEmpty(email))
+            {
+                return RedirectToAction("Login", "Account");
+            }
 
             var customer = _context.Customers.FirstOrDefault(c => c.email == email);
-            if (customer == null) return RedirectToAction("Login", "Account");
+            if (customer == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
 
             var addresses = _context.CustomerAddresses
                 .Where(a => a.customer_id == customer.customer_id)
                 .ToList();
 
             var target = addresses.FirstOrDefault(a => a.address_id == id);
-            if (target == null) return NotFound();
+            if (target == null)
+            {
+                return NotFound();
+            }
 
             foreach (var a in addresses)
             {
@@ -513,22 +728,8 @@ namespace SmartOrderSystem.Controllers
         }
 
         // ============================
-        // PRIVATE HELPERS
+        // EDIT PROFILE
         // ============================
-        private bool IsResetAuthorizationValid()
-        {
-            var verifiedAt = HttpContext.Session.GetString(ResetVerifiedAtKey);
-            return DateTimeOffset.TryParse(verifiedAt, out var timestamp) && DateTimeOffset.UtcNow - timestamp <= ResetAuthorizationLifetime;
-        }
-
-        private void ClearResetState()
-        {
-            HttpContext.Session.Remove(ResetEmailKey);
-            HttpContext.Session.Remove(ResetVerifiedAtKey);
-        }
-
-        private static string NormalizeSecurityAnswer(string answer) => answer.Trim();
-
         [HttpGet]
         public IActionResult EditProfile()
         {
@@ -587,9 +788,13 @@ namespace SmartOrderSystem.Controllers
             if (Request.Form.ContainsKey("ReceivePromotions"))
             {
                 if (model.ReceivePromotions && !customer.receive_promotions)
+                {
                     customer.promo_consent_at = DateTime.Now;
+                }
                 else if (!model.ReceivePromotions)
+                {
                     customer.promo_consent_at = null;
+                }
 
                 customer.receive_promotions = model.ReceivePromotions;
             }
@@ -642,8 +847,15 @@ namespace SmartOrderSystem.Controllers
             }
 
             bool currentPasswordValid;
-            try { currentPasswordValid = BCrypt.Net.BCrypt.Verify(model.CurrentPassword, customer.password_hash); }
-            catch (ArgumentException) { currentPasswordValid = false; }
+
+            try
+            {
+                currentPasswordValid = BCrypt.Net.BCrypt.Verify(model.CurrentPassword, customer.password_hash);
+            }
+            catch (ArgumentException)
+            {
+                currentPasswordValid = false;
+            }
 
             if (!currentPasswordValid)
             {
@@ -657,6 +869,64 @@ namespace SmartOrderSystem.Controllers
             HttpContext.Session.Clear();
             TempData["Success"] = "Password changed successfully! Please log in again.";
             return RedirectToAction("Login");
+        }
+
+        // ============================
+        // PRIVATE HELPERS
+        // ============================
+        private bool IsResetAuthorizationValid()
+        {
+            var verifiedAt = HttpContext.Session.GetString(ResetVerifiedAtKey);
+
+            return DateTimeOffset.TryParse(verifiedAt, out var timestamp)
+                && DateTimeOffset.UtcNow - timestamp <= ResetAuthorizationLifetime;
+        }
+
+        private void ClearResetState()
+        {
+            HttpContext.Session.Remove(ResetEmailKey);
+            HttpContext.Session.Remove(ResetVerifiedAtKey);
+        }
+
+        private static string NormalizeSecurityAnswer(string? answer)
+            => (answer ?? string.Empty).Trim().ToLowerInvariant();
+
+        private PendingRegistration? GetPendingRegistration()
+        {
+            var json = HttpContext.Session.GetString(PendingRegistrationKey);
+            if (string.IsNullOrEmpty(json))
+            {
+                return null;
+            }
+
+            var pending = JsonSerializer.Deserialize<PendingRegistration>(json);
+            if (pending == null || DateTime.Now - pending.CreatedAt > PendingRegistrationLifetime)
+            {
+                HttpContext.Session.Remove(PendingRegistrationKey);
+                return null;
+            }
+
+            return pending;
+        }
+
+        private IActionResult ReturnToRegister(string fullName = "", string email = "", string contactNumber = "", bool receivePromotions = false)
+        {
+            ViewBag.Title = "Customer Login";
+            ViewBag.ShowRegister = true;
+            ViewBag.ControllerName = "Account";
+            ViewBag.OpenRegister = true;
+            ViewBag.RegFullName = fullName;
+            ViewBag.RegEmail = email;
+            ViewBag.RegContactNumber = contactNumber;
+            ViewBag.RegReceivePromotions = receivePromotions;
+
+            return View("~/Views/Shared/_Login.cshtml");
+        }
+
+        private IActionResult BackToRegister(string message)
+        {
+            ModelState.AddModelError(string.Empty, message);
+            return ReturnToRegister();
         }
     }
 }

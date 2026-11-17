@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace SmartOrderSystem.ViewModels // Ginawa nating .ViewModels para saktong tumugma sa folder mo
+namespace SmartOrderSystem.ViewModels 
 {
     public class InventoryDashboardViewModel
     {
@@ -27,8 +27,6 @@ namespace SmartOrderSystem.ViewModels // Ginawa nating .ViewModels para saktong 
         public string Brand { get; set; }
         public string ModelName { get; set; }
         public string Sku { get; set; }
-
-        // Key = size, Value = quantity in stock (null if no record exists for that size)
         public Dictionary<decimal, int?> StockBySize { get; set; } = new Dictionary<decimal, int?>();
     }
 }

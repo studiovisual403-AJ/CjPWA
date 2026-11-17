@@ -69,8 +69,6 @@ namespace SmartOrderSystem.Controllers
             return summary == null ? NotFound() : View(summary);
         }
 
-        // ---- Order summary builders ----
-
         private async Task<CheckoutOrderSummaryViewModel?> BuildOrderSummaryFromReservationAsync(
             int reservationId,
             string? city,
@@ -103,7 +101,8 @@ namespace SmartOrderSystem.Controllers
             };
         }
 
-        private async Task<CheckoutOrderSummaryViewModel?> BuildOrderSummaryFromInventoryAsync(
+        private async Task<CheckoutOrderSummaryViewModel?> BuildOrderSummaryFromInventoryAsync
+        (
             int inventoryId,
             int quantity,
             string? city,
@@ -135,7 +134,8 @@ namespace SmartOrderSystem.Controllers
             };
         }
 
-        private async Task<CheckoutOrderSummaryViewModel?> BuildOrderSummaryFromCartAsync(
+        private async Task<CheckoutOrderSummaryViewModel?> BuildOrderSummaryFromCartAsync
+        (
             List<int> cartItemIds,
             int customerId,
             string? city,
@@ -196,9 +196,6 @@ namespace SmartOrderSystem.Controllers
             return null;
         }
 
-        // GET: /Checkout/Delivery?reservationId=5              (reservation-based entry)
-        // GET: /Checkout/Delivery?inventoryId=9&quantity=1      (direct buy-now entry)
-        // GET: /Checkout/Delivery                                (balik mula Payment step)
         public async Task<IActionResult> Delivery(int? reservationId, int? inventoryId, int? quantity)
         {
             var customerId = await GetCurrentCustomerIdAsync();
@@ -269,7 +266,6 @@ namespace SmartOrderSystem.Controllers
                 .ThenByDescending(a => a.updated_at)
                 .ToListAsync();
 
-            // Hanapin kung alin sa saved addresses ang tumutugma sa laman ng state (yung napili na dati)
             var selected = savedAddresses.FirstOrDefault(a =>
                 a.recipient_name == state.FullName &&
                 a.contact_number == state.PhoneNumber &&
@@ -320,8 +316,6 @@ namespace SmartOrderSystem.Controllers
             }
         }
 
-        // POST: /Checkout/Delivery - kumukuha na ng piniling saved address mula sa
-        // Change Address modal sa halip na manual na text fields
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delivery(int SelectedAddressId)
@@ -390,7 +384,6 @@ namespace SmartOrderSystem.Controllers
         }
 
         // POST: /Checkout/Confirmation - creates the order. POST-only: a state-changing
-        // operation must never run from a safe GET request (prefetch/navigation/link).
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Confirmation(string PaymentMethod, Guid CheckoutRequestKey)
@@ -419,7 +412,6 @@ namespace SmartOrderSystem.Controllers
             state.PaymentCompleted = true;
             SaveState(state);
 
-            // Idempotency guard - iwas duplicate order kapag nag-refresh
             if (state.CreatedOrderId.HasValue)
                 return RedirectToAction(nameof(Confirmation), new { orderId = state.CreatedOrderId.Value });
 
@@ -638,7 +630,6 @@ namespace SmartOrderSystem.Controllers
                     item_price = pricing.UnitPrice
                 });
 
-                // Direct buy-now - walang reservation na naghold ng stock, kaya bawasan dito
                 inventory.quantity_in_stock -= qty;
                 await _context.SaveChangesAsync();
             }
@@ -676,9 +667,6 @@ namespace SmartOrderSystem.Controllers
                 o.status != "Cancelled");
         }
 
-        // Iniiwasan na dito ang paggawa ng duplicate CustomerAddress rows: kung meron nang
-        // eksaktong kaparehong address ang customer, gagamitin na lang uli iyon sa halip
-        // na gumawa ng bagong row sa bawat checkout.
         private async Task<CustomerAddress> CreateAddressAsync(CheckoutSessionState state, int customerId)
         {
             var fullName = state.FullName ?? string.Empty;

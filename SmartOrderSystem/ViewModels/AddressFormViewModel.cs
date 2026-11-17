@@ -4,7 +4,7 @@ namespace SmartOrderSystem.ViewModels
 {
     public class AddressFormViewModel
     {
-        public int AddressId { get; set; } // 0 = new address, >0 = editing existing
+        public int AddressId { get; set; }
 
         [Required]
         public string AddressType { get; set; } = "Home";

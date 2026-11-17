@@ -19,6 +19,6 @@ namespace SmartOrderSystem.ViewModels
 
         public bool ReceivePromotions { get; set; }
 
-        public string? IsVerified { get; set; } // pwede mong palitan pag may verified column ka na sa Customer
+        public string? IsVerified { get; set; }
     }
 }

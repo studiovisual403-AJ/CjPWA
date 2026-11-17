@@ -156,7 +156,7 @@ namespace SmartOrderSystem.Controllers
 
             try
             {
-                // 1. Lock ang reservation row muna (iwas double-approve kapag dalawang admin ang sabay)
+                // 1. Lock reservation 
                 var reservation = await _context.LockReservationAsync(id);
                 if (reservation == null)
                     return NotFound();
@@ -172,7 +172,6 @@ namespace SmartOrderSystem.Controllers
                 if (approving && reservation.expires_at.HasValue && reservation.expires_at.Value <= DateTime.Now)
                     return BadRequest("This reservation has expired.");
 
-                // 2. Lock ang inventory row
                 var lockedInventory = await _context.LockInventoryRowsAsync(new[] { reservation.inventory_id });
                 lockedInventory.TryGetValue(reservation.inventory_id, out var inventory);
 
@@ -201,7 +200,7 @@ namespace SmartOrderSystem.Controllers
                 }
 
                 await _context.SaveChangesAsync();
-                await transaction.CommitAsync(); // dito nare-release ang locks
+                await transaction.CommitAsync();
             }
             catch (Exception)
             {

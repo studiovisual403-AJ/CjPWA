@@ -2,7 +2,7 @@ namespace SmartOrderSystem.Helpers
 {
     public static class ShoeSizeConverter
     {
-        // CJ Shoes size guide (PH sizing -> foot length cm)
+        // CJ Shoes size guide
         private static readonly Dictionary<decimal, decimal> SizeToCm = new()
         {
             { 36m, 22.5m },
@@ -22,7 +22,6 @@ namespace SmartOrderSystem.Helpers
             if (SizeToCm.TryGetValue(size, out var cm))
                 return cm;
 
-            // Fallback: kung walang exact match (e.g. 36.5), i-interpolate
             var lower = SizeToCm.Keys.Where(k => k < size).DefaultIfEmpty().Max();
             var upper = SizeToCm.Keys.Where(k => k > size).DefaultIfEmpty().Min();
 

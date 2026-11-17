@@ -76,8 +76,6 @@ namespace SmartOrderSystem.Services
             }
             catch (Exception ex)
             {
-                // Best-effort lang ang notification.
-                // Huwag ipa-fail ang core operation.
                 _logger.LogError(
                     ex,
                     "Failed to notify customer {CustomerId}",
@@ -97,8 +95,6 @@ namespace SmartOrderSystem.Services
             {
                 var query = _context.Customers.AsQueryable();
 
-                // I-filter ang opted-in customers kapag promotional
-                // notification ito o explicitly requested ang filter.
                 if (onlyPromoOptIn || IsPromotion(type, promotionId))
                 {
                     query = query.Where(c => c.receive_promotions);

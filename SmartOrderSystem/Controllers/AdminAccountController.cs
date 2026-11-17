@@ -17,9 +17,9 @@ namespace SmartOrderSystem.Controllers
         public IActionResult Login()
         {
             ViewBag.Title = "Admin Login";
-            ViewBag.ShowRegister = false; // 1. ITATAGO SI REGISTER
+            ViewBag.ShowRegister = false;
             ViewBag.ControllerName = "AdminAccount";
-            return View("~/Views/Shared/_Login.cshtml"); // 2. PAREHONG VIEW GAMIT
+            return View("~/Views/Shared/_Login.cshtml");
         }
 
         [HttpPost]
@@ -35,7 +35,6 @@ namespace SmartOrderSystem.Controllers
                 return View("~/Views/Shared/_Login.cshtml", model);
             }
 
-            // 3. CHECK SA ADMINS TABLE LANG TO
             var admin = _context.Admins.FirstOrDefault(a => a.email == model.Email);
             var passwordValid = false;
 

@@ -16,7 +16,6 @@ namespace SmartOrderSystem.Controllers
             _context = context;
         }
 
-        // Kunin yung logged-in customer's ID gamit yung email na naka-store sa session
         private int? GetCurrentCustomerId()
         {
             var email = HttpContext.Session.GetString("CustomerUser");
@@ -34,7 +33,6 @@ namespace SmartOrderSystem.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
-            // Cleanup: remove any corrupt cart items with invalid quantity
             var corruptItems = _context.CartItems.Where(c => c.CustomerId == customerId && c.Quantity <= 0);
             if (await corruptItems.AnyAsync())
             {
@@ -86,7 +84,7 @@ namespace SmartOrderSystem.Controllers
                 return Json(new { success = false, redirectToLogin = true });
             }
 
-            var inventory = await _context.ShoeInventories // TODO: i-verify pangalan ng DbSet
+            var inventory = await _context.ShoeInventories
                 .Include(i => i.ShoeCatalog)
                 .FirstOrDefaultAsync(i => i.inventory_id == inventoryId);
 

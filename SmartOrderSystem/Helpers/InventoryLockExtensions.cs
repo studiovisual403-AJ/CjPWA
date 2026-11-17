@@ -4,13 +4,9 @@ using SmartOrderSystem.Models;
 
 namespace SmartOrderSystem.Helpers
 {
-    // Pessimistic row-level locking (SELECT ... FOR UPDATE).
-    // DAPAT tawagin sa loob ng database transaction. Nare-release ang lock sa Commit/Rollback.
     public static class InventoryLockExtensions
     {
-        // Pending reservations hold capacity until they are approved or expire. The
-        // inventory row must already be locked by the caller so reservation creation,
-        // checkout, and approval all observe capacity changes in a consistent order.
+
         public static async Task<long> GetPendingReservationQuantityAsync(
             this ApplicationDbContext context, int inventoryId, DateTime now)
         {
@@ -20,7 +16,6 @@ namespace SmartOrderSystem.Helpers
                 .SumAsync(r => (long?)r.quantity) ?? 0L;
         }
 
-        // Naka-sort ang IDs para laging pare-pareho ang pagkakasunod ng lock (iwas deadlock)
         public static async Task<Dictionary<int, ShoeInventory>> LockInventoryRowsAsync(
             this ApplicationDbContext context, IEnumerable<int> inventoryIds)
         {
@@ -37,7 +32,6 @@ namespace SmartOrderSystem.Helpers
 
                 if (row == null) continue;
 
-                // Kung na-load na ito dati, luma ang values sa memory: i-reload pagkatapos ng lock
                 if (wasTracked) await context.Entry(row).ReloadAsync();
 
                 locked[id] = row;

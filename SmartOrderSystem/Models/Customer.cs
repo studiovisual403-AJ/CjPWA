@@ -37,7 +37,5 @@ namespace SmartOrderSystem.Models
 
         [Column("reset_answer_locked_until")]
         public DateTime? reset_answer_locked_until { get; set; }
-
-        // I-comment out o alisin ang ibang properties kung wala sila sa DB
     }
 }

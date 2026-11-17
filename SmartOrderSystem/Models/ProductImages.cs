@@ -7,7 +7,7 @@ namespace SmartOrderSystem.Models
     public class ProductImage
     {
         [Key]
-        [Column("id")] // I-map sa tamang column name sa MySQL
+        [Column("id")] 
         public int Id { get; set; }
 
         [Column("file_name")]
@@ -22,7 +22,7 @@ namespace SmartOrderSystem.Models
         [Column("is_cover")]
         public bool IsCover { get; set; }
 
-        [Column("display_order")] // Dito ang fix!
+        [Column("display_order")] 
         public int DisplayOrder { get; set; }
         
         [Column("shoe_catalog_id")]

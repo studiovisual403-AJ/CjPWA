@@ -20,8 +20,6 @@ namespace SmartOrderSystem.Services
 
         public async Task<List<RopRowViewModel>> GetRowsAsync()
         {
-            // RepeatableRead = consistent snapshot: the stock and sales data
-            // used for the computation come from the same database moment.
             await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
 
             var since = DateTime.Today.AddDays(-RopLookbackDays);
@@ -58,7 +56,6 @@ namespace SmartOrderSystem.Services
                 double totalSold = dailyTotals.Sum();
                 double avgDaily = totalSold / RopLookbackDays;
 
-                // Include days with no sales (demand = 0) in the variance.
                 double sumSquares = dailyTotals.Sum(q => Math.Pow(q - avgDaily, 2));
                 int zeroDays = RopLookbackDays - dailyTotals.Count;
                 sumSquares += zeroDays * Math.Pow(avgDaily, 2);

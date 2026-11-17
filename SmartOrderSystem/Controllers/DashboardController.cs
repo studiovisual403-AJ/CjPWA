@@ -53,8 +53,6 @@ namespace SmartOrderSystem.Controllers
                         Brand = firstItem.ShoeCatalog?.brand ?? "Unknown Brand",
                         Color = firstItem.ShoeCatalog?.color ?? "Standard",
 
-                        // DITO NAKALAGAY ANG IMAGEURL
-                        // Siguraduhin na ang 'image_url' ay tumutugma sa property name sa iyong ShoeCatalog model
                         ImageUrl = firstItem.ShoeCatalog?.image_path ?? "/images/default-shoe.png",
 
                         CriticalCount = g.Count(),

@@ -24,7 +24,6 @@ namespace SmartOrderSystem.Services
             _logger = logger;
         }
 
-        // Dapat kapareho ng filter sa SendAsync. Kapag binago mo ang isa, baguhin din ang isa.
         public Task<int> CountRecipientsAsync(CancellationToken ct = default) =>
             _context.Customers
                 .AsNoTracking()

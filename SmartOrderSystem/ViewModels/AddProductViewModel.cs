@@ -27,7 +27,6 @@ namespace SmartOrderSystem.ViewModels
 
         public string Status { get; set; } = "Active";
 
-        // Gagamitin natin itong Dictionary para sa automatic mapping ng Size at Stock sa Form
         public Dictionary<int, int> SizesWithStocks { get; set; } = new Dictionary<int, int>();
     }
 }

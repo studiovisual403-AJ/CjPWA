@@ -2,13 +2,10 @@ using System;
 
 namespace SmartOrderSystem.ViewModels
 {
-    // Session-persisted state habang tumatawid sa 3 steps
     public class CheckoutSessionState
     {
-        // Reservation-based path (existing)
+        
         public int? ReservationId { get; set; }
-
-        // Direct buy-now path (bago)
         public int? InventoryId { get; set; }
         public int? Quantity { get; set; }
         public List<int> CartItemIds { get; set; } = new();
@@ -64,9 +61,6 @@ namespace SmartOrderSystem.ViewModels
         public string? Landmark { get; set; }
 
         public CheckoutOrderSummaryViewModel OrderSummary { get; set; } = new();
-
-        // Para sa Change Address modal - listahan ng saved addresses ng customer
-        // at kung alin dito ang kasalukuyang napili para sa order na ito
         public List<SmartOrderSystem.Models.CustomerAddress> SavedAddresses { get; set; } = new();
         public int? SelectedAddressId { get; set; }
     }

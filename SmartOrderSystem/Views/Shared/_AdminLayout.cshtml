@@ -122,11 +122,7 @@
 
             <div class="topbar-right">
                 @await Component.InvokeAsync("AdminNotificationBell")
-                <a class="topbar-icon-btn" title="Settings" aria-label="Settings" asp-controller="AdminAccount" asp-action="Settings">
-                    <i class="ti ti-settings" aria-hidden="true"></i>
-                </a>
                 <a class="admin-profile-btn text-decoration-none" asp-controller="AdminAccount" asp-action="Profile">
-                    <div class="avatar sm"></div>
                     <span>Admin Profile</span>
                     <i class="ti ti-chevron-down" aria-hidden="true"></i>
                 </a>

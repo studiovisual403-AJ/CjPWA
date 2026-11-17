@@ -5,7 +5,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SmartOrderSystem.Models
 {
-    [Table("orders")] // Siguraduhin na tumutugma sa table name sa MySQL
+    [Table("orders")] 
     public class Order
     {
         [Key]
@@ -15,7 +15,6 @@ namespace SmartOrderSystem.Models
         [Column("customer_id")]
         public int customer_id { get; set; }
 
-        // Ito ay nasa database mo (address_id)
         [Column("address_id")]
         public int? address_id { get; set; }
 
@@ -43,7 +42,6 @@ namespace SmartOrderSystem.Models
         [Column("tracking_number")]
         public string? tracking_number { get; set; }
         
-        // DAHIL WALA ITO SA DATABASE, GAGAWIN NATIN ITONG [NotMapped]
         [NotMapped] 
         public string? shipping_address { get; set; }
 

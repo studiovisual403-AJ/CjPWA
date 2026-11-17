@@ -136,7 +136,7 @@ namespace SmartOrderSystem.Controllers
             return View(order);
         }
 
-        // 3. CONFIRM ORDER: Validate stock -> Ibawas stock -> Pending -> Confirmed
+        // 3. CONFIRM ORDER: Validate stock -> Minus stock -> Pending -> Confirmed
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ConfirmOrder(int orderId)
@@ -207,7 +207,7 @@ namespace SmartOrderSystem.Controllers
             }
         }
 
-        // 4. CANCEL ORDER: with reason, ibabalik ang stock kung na-deduct na
+        // 4. CANCEL ORDER
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CancelOrder(int orderId, string reason)
@@ -357,7 +357,6 @@ namespace SmartOrderSystem.Controllers
                 return RedirectToAction(nameof(Details), new { id = orderId });
             }
 
-            // Courier at tracking number ay REQUIRED bago mag In Transit
             if (string.Equals(normalizedNextStatus, "In Transit", StringComparison.OrdinalIgnoreCase))
             {
                 var finalCourier = !string.IsNullOrWhiteSpace(trimmedCourier) ? trimmedCourier : order.courier?.Trim();
@@ -390,7 +389,6 @@ namespace SmartOrderSystem.Controllers
 
             await _notificationService.NotifyCustomerAsync(order.customer_id, order.status!, notifTitle, notifMessage, orderId: order.order_id);
 
-            // POP-UP: success toast sa admin
             TempData["Success"] = $"Order #ORD-{order.order_id:D4} is now {order.status}. Customer has been notified.";
 
             return RedirectToAction(nameof(Details), new { id = orderId });

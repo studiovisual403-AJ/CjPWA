@@ -41,7 +41,7 @@ namespace SmartOrderSystem.Controllers
                 .FirstOrDefaultAsync();
         }
 
-        // GET: /Order - "My Orders" page
+        // GET: /Order - "My Orders"
         public async Task<IActionResult> Index(string? tab, string? sort)
         {
             var customerId = await GetCurrentCustomerIdAsync();
@@ -105,7 +105,7 @@ namespace SmartOrderSystem.Controllers
             return View(vm);
         }
 
-        // POST: /Order/Cancel/5
+        // POST: /Order/Cancel
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Cancel(int id, string? reason, string? otherReason)
@@ -147,7 +147,6 @@ namespace SmartOrderSystem.Controllers
                     return RedirectToAction(nameof(Details), new { id });
                 }
 
-                // Stock is deducted for confirmed orders, so only those orders give it back.
                 if (isConfirmed)
                 {
                     var refundedQuantities = order.OrderItems
@@ -183,7 +182,7 @@ namespace SmartOrderSystem.Controllers
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        // GET: /Order/Details/5
+        // GET: /Order/Details
         public async Task<IActionResult> Details(int id, string? tab, string? sort)
         {
             var customerId = await GetCurrentCustomerIdAsync();
@@ -199,8 +198,6 @@ namespace SmartOrderSystem.Controllers
             if (order == null)
                 return NotFound();
 
-            // Fetch all of this customer's ratings for the shoes in this order in ONE query,
-            // instead of querying per item (avoids N+1 queries).
             var shoeIds = order.OrderItems
                 .Select(i => i.ShoeInventory?.ShoeCatalog?.shoe_id ?? 0)
                 .Distinct()

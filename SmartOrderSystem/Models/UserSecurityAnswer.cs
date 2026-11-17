@@ -8,23 +8,32 @@ namespace SmartOrderSystem.Models
     {
         [Key]
         public int Id { get; set; }
-
-        [ForeignKey("Customer")]
+    
         public int customer_id { get; set; }
 
-        [Required]
+        [ForeignKey(nameof(customer_id))]
+        public Customer? Customer { get; set; }
+
+        [Required, MaxLength(255)]
         public string question_1 { get; set; } = string.Empty;
 
-        [Required]
+        [Required, MaxLength(255)]
         [Column("answer_1_hash")]
         public string answer_1_hash { get; set; } = string.Empty;
 
-        [Required]
+        [Required, MaxLength(255)]
         public string question_2 { get; set; } = string.Empty;
 
-        [Required]
+        [Required, MaxLength(255)]
         [Column("answer_2_hash")]
         public string answer_2_hash { get; set; } = string.Empty;
-    }
 
+        [MaxLength(255)]
+        [Column("question_3")]
+        public string? question_3 { get; set; }
+
+        [MaxLength(255)]
+        [Column("answer_3_hash")]
+        public string? answer_3_hash { get; set; }
+    }
 }

@@ -29,7 +29,7 @@ namespace SmartOrderSystem.Controllers
                 })
                 .ToListAsync();
 
-            // Sold count: Completed orders lang
+            // Sold count: Completed orders
             var completedOrderIds = await _context.Orders
                 .Where(o => o.status == "Completed")
                 .Select(o => o.order_id)
@@ -73,7 +73,6 @@ namespace SmartOrderSystem.Controllers
                 };
             }).ToList();
 
-            // I-map yung rating at sold count (in-memory na, kasi galing sa dictionary)
             foreach (var p in products)
             {
                 var stat = ratingStats.FirstOrDefault(r => r.ShoeId == p.ShoeId);

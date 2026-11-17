@@ -4,6 +4,7 @@
     var showRegister = ViewBag.ShowRegister ?? true;
     var controllerName = ViewBag.ControllerName ?? "Account";
     var title = ViewBag.Title ?? "Welcome Back";
+    bool openRegister = showRegister && (ViewBag.OpenRegister as bool?) == true;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -39,7 +40,7 @@
                 <div class="icon-box-small"><i class="fa-solid fa-lock icon-small"></i></div>
 
                 @* LOGIN FORM *@
-                <div id="login-view">
+                <div id="login-view" style="display:@(openRegister ? "none" : "block");">
                     <h2>@title</h2>
                     <p class="subtitle">Sign in to access your account</p>
 
@@ -82,23 +83,28 @@
                 @* REGISTER FORM*@
                 @if(showRegister)
                 {
-                    <div id="register-view" style="display:none;">
+                    <div id="register-view" style="display:@(openRegister ? "block" : "none");">
                         <h2>Create Account</h2>
                         <p class="subtitle">Join us today</p>
+
+                        @if (openRegister)
+                        {
+                            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+                        }
 
                         <form asp-action="Register" asp-controller="Account" method="post">
                             @Html.AntiForgeryToken()
                             <div class="form-group">
                                 <label>Full Name</label>
-                                <input name="FullName" class="form-control" placeholder="Enter your name" required/>
+                                <input name="FullName" value="@(ViewBag.RegFullName as string)" class="form-control" placeholder="Enter your name" required/>
                             </div>
                             <div class="form-group">
                                 <label>Email Address</label>
-                                <input name="Email" type="email" class="form-control" placeholder="Enter your email" required/>
+                                <input name="Email" type="email" value="@(ViewBag.RegEmail as string)" class="form-control" placeholder="Enter your email" required/>
                             </div>
                             <div class="form-group">
                                 <label>Contact Number</label>
-                                <input name="ContactNumber" type="text" class="form-control" placeholder="Enter your contact number" required/>
+                                <input name="ContactNumber" type="text" value="@(ViewBag.RegContactNumber as string)" class="form-control" placeholder="Enter your contact number" required/>
                             </div>
                             <div class="form-group">
                                 <label>Password</label>
@@ -108,7 +114,7 @@
                                 </div>
                             </div>
                             <label class="po-optin">
-                                <input type="checkbox" name="ReceivePromotions" value="true" />
+                                <input type="checkbox" name="ReceivePromotions" value="true" checked="@((ViewBag.RegReceivePromotions as bool?) == true)" />
                                 <span>I would like to receive promotions and sale updates from CJ Shoes by email. I can turn this off anytime in my account.</span>
                             </label>
                             <button type="submit" class="btn-login">Create Account</button>

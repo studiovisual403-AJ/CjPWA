@@ -69,7 +69,6 @@
             <h4>Uploaded Images (<span id="miImageCount">@(Model.Images?.Count() ?? 0)</span>)</h4>
         </div>
 
-       <!-- Grid layout para sa mga image cards -->
         <div class="mi-image-grid-container" id="miImageList" data-shoe-id="@Model.shoe_id">
             @if (Model.Images != null && Model.Images.Any())
             {
@@ -322,7 +321,6 @@
         .mi-btn-danger-text { color: #dc2626; border-color: #fca5a5; }
         .mi-btn-danger-text:hover { background: #fef2f2; }
 
-        /* Inline Dropzone gaya ng Mockup */
         .mi-inline-upload-box { margin-top: 20px; }
         .mi-dropzone-inline { border: 2px dashed #cbd5e1; border-radius: 10px; padding: 20px 24px; background: #ffffff; display: flex; align-items: center; justify-content: space-between; transition: border-color 0.2s; }
         .mi-dropzone-inline:hover { border-color: #dc2626; }
