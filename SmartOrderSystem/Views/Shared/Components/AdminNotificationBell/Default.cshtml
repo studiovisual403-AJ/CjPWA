@@ -1,5 +1,12 @@
 @model SmartOrderSystem.Services.AdminAlertSummaryDto
 @{
+    string Age(double hours)
+    {
+        if (hours < 1) return "just now";
+        if (hours < 24) return $"{(int)hours}h ago";
+        return $"{(int)(hours / 24)}d ago";
+    }
+
     var orderDetailsUrl = Url.Action("Details", "OrdersManagement", new { id = "__id__" }) ?? "/OrdersManagement/Details/__id__";
     var reservationDetailsUrl = Url.Action("Details", "ReservationManagement", new { id = "__id__" }) ?? "/ReservationManagement/Details/__id__";
     var reorderUrl = Url.Action("ReorderPoints", "Inventory") ?? "/Inventory/ReorderPoints";
@@ -39,8 +46,8 @@
                 {
                     <li class="nb-item @(item.IsOverdue ? "nb-overdue" : "")">
                         <a href="@orderDetailsUrl.Replace("__id__", item.OrderId.ToString())">
-                            <span><strong>Order #@item.OrderId</strong> · @item.CustomerName</span>
-                            <small>Total @item.Total.ToString("0.00") · @item.AgeHours.ToString("0")h ago@(item.IsOverdue ? " · OVERDUE" : "")</small>
+                            <span><strong>Order #ORD-@item.OrderId.ToString("D4")</strong> · @item.CustomerName</span>
+                            <small>₱@item.Total.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) · @Age(item.AgeHours)@(item.IsOverdue ? " · OVERDUE" : "")</small>
                         </a>
                     </li>
                 }
@@ -59,8 +66,8 @@
                 {
                     <li class="nb-item @(item.IsOverdue ? "nb-overdue" : "")">
                         <a href="@reservationDetailsUrl.Replace("__id__", item.ReservationId.ToString())">
-                            <span><strong>Reservation #@item.ReservationId</strong> · @item.CustomerName</span>
-                            <small>Qty @item.Quantity · @item.AgeHours.ToString("0")h ago@(item.IsOverdue ? " · OVERDUE" : "")</small>
+                            <span><strong>Reservation #RES-@item.ReservationId.ToString("D4")</strong> · @item.CustomerName</span>
+                            <small>Qty @item.Quantity · @Age(item.AgeHours)@(item.IsOverdue ? " · OVERDUE" : "")</small>
                         </a>
                     </li>
                 }
@@ -79,7 +86,7 @@
                 {
                     <li class="nb-item">
                         <a href="@orderDetailsUrl.Replace("__id__", item.OrderId.ToString())">
-                            <span><strong>Order #@item.OrderId</strong> · @(string.IsNullOrWhiteSpace(item.CancellationReason) ? "No reason recorded" : item.CancellationReason)</span>
+                            <span><strong>Order #ORD-@item.OrderId.ToString("D4")</strong> · @(string.IsNullOrWhiteSpace(item.CancellationReason) ? "No reason recorded" : item.CancellationReason)</span>
                             <small>@item.UpdatedAt.ToString("g")</small>
                         </a>
                     </li>

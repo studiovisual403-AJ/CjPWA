@@ -14,6 +14,8 @@
     };
     let timer = null;
 
+    const formatId = (prefix, id) => `${prefix}-${String(id).padStart(4, "0")}`;
+    const moneyText = (value) => `₱${Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
     const setText = (element, text) => {
         element.textContent = text;
     };
@@ -58,7 +60,11 @@
     };
 
     const detailsUrl = (template, id) => template.replace("__id__", encodeURIComponent(id));
-    const ageText = (hours) => `${Math.floor(hours)}h ago`;
+    const ageText = (hours) => {
+        if (hours < 1) return "just now";
+        if (hours < 24) return `${Math.floor(hours)}h ago`;
+        return `${Math.floor(hours / 24)}d ago`;
+    };
 
     const render = (summary) => {
         const count = summary.pendingOrderCount + summary.pendingReservationCount + summary.ropAlertCount;
@@ -86,21 +92,21 @@
         replaceItems("orders", summary.pendingOrders, item =>
             makeEntry(
                 detailsUrl(urls.order, item.orderId),
-                `Order #${item.orderId} · ${item.customerName}`,
-                `Total ${Number(item.total).toFixed(2)} · ${ageText(item.ageHours)}${item.isOverdue ? " · OVERDUE" : ""}`,
+                `Order #${formatId("ORD", item.orderId)} · ${item.customerName}`,
+                `Total ${moneyText(item.total)} · ${ageText(item.ageHours)}${item.isOverdue ? " · OVERDUE" : ""}`,
                 item.isOverdue
             ));
         replaceItems("reservations", summary.pendingReservations, item =>
             makeEntry(
                 detailsUrl(urls.reservation, item.reservationId),
-                `Reservation #${item.reservationId} · ${item.customerName}`,
+                `Reservation #${formatId("RES", item.reservationId)} · ${item.customerName}`,
                 `Qty ${item.quantity} · ${ageText(item.ageHours)}${item.isOverdue ? " · OVERDUE" : ""}`,
                 item.isOverdue
             ));
         replaceItems("cancellations", summary.recentCancellations, item =>
             makeEntry(
                 detailsUrl(urls.order, item.orderId),
-                `Order #${item.orderId} · ${item.cancellationReason || "No reason recorded"}`,
+                `Order #${formatId("ORD", item.orderId)} · ${item.cancellationReason || "No reason recorded"}`,
                 new Date(item.updatedAt).toLocaleString(),
                 false
             ));
