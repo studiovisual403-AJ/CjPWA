@@ -6,6 +6,7 @@ using MySqlConnector;
 using SmartOrderSystem.Data;
 using SmartOrderSystem.Helpers;
 using SmartOrderSystem.Models;
+using SmartOrderSystem.Services;
 using SmartOrderSystem.ViewModels;
 
 namespace SmartOrderSystem.Controllers
@@ -13,11 +14,15 @@ namespace SmartOrderSystem.Controllers
     public class CheckoutController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly IEmailService _emailService;
+        private readonly ILogger<CheckoutController> _logger;
         private const string SessionKey = "CheckoutState";
 
-        public CheckoutController(ApplicationDbContext context)
+        public CheckoutController(ApplicationDbContext context, IEmailService emailService, ILogger<CheckoutController> logger)
         {
             _context = context;
+            _emailService = emailService;
+            _logger = logger;
         }
 
         private async Task<int?> GetCurrentCustomerIdAsync()
@@ -41,6 +46,18 @@ namespace SmartOrderSystem.Controllers
         private void SaveState(CheckoutSessionState state)
         {
             HttpContext.Session.SetString(SessionKey, JsonSerializer.Serialize(state));
+        }
+
+        private static bool IsRetryableCheckoutLockFailure(Exception exception)
+        {
+            for (Exception? current = exception; current != null; current = current.InnerException)
+            {
+                if (current is MySqlException mysqlException &&
+                    (mysqlException.Number == 1213 || mysqlException.Number == 1205))
+                    return true;
+            }
+
+            return false;
         }
 
         public async Task<IActionResult> Index()
@@ -441,8 +458,10 @@ namespace SmartOrderSystem.Controllers
 
             await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-            var isFirstOrder = await IsFirstOrderAsync();
-            Order order;
+            try
+            {
+                var isFirstOrder = await IsFirstOrderAsync();
+                Order order;
 
             if (state.CartItemIds.Any())
             {
@@ -455,13 +474,14 @@ namespace SmartOrderSystem.Controllers
                 if (!cartItems.Any())
                     return NotFound();
 
-                var cartInventory = new List<(CartItem Item, ShoeInventory Inventory)>();
+                var inventoryTargets = new Dictionary<(int ShoeId, decimal Size), int>();
                 foreach (var item in cartItems)
                 {
                     if (item.Quantity <= 0)
                     {
                         TempData["Error"] = $"Invalid quantity for {item.Shoe.model_name}.";
                         HttpContext.Session.Remove(SessionKey);
+                        await transaction.RollbackAsync();
                         return RedirectToAction("Index", "Cart");
                     }
 
@@ -469,17 +489,43 @@ namespace SmartOrderSystem.Controllers
                     {
                         TempData["Error"] = $"Selected size for {item.Shoe.model_name} is invalid.";
                         HttpContext.Session.Remove(SessionKey);
+                        await transaction.RollbackAsync();
                         return RedirectToAction("Index", "Cart");
                     }
 
-                    var inventory = await _context.ShoeInventories
-                    .Include(i => i.ShoeCatalog)
-                    .FirstOrDefaultAsync(i => i.shoe_id == item.ShoeId && i.size == parsedSize);
+                    var inventoryId = await _context.ShoeInventories
+                        .Where(i => i.shoe_id == item.ShoeId && i.size == parsedSize)
+                        .Select(i => (int?)i.inventory_id)
+                        .FirstOrDefaultAsync();
 
-                    if (inventory == null || inventory.quantity_in_stock < item.Quantity)
+                    if (!inventoryId.HasValue)
                     {
                         TempData["Error"] = $"Selected quantity for {item.Shoe.model_name} is no longer available.";
                         HttpContext.Session.Remove(SessionKey);
+                        await transaction.RollbackAsync();
+                        return RedirectToAction("Index", "Cart");
+                    }
+
+                    inventoryTargets[(item.ShoeId, parsedSize)] = inventoryId.Value;
+                }
+
+                var lockedInventory = await _context.LockInventoryRowsAsync(inventoryTargets.Values);
+                var cartInventory = new List<(CartItem Item, ShoeInventory Inventory)>();
+                foreach (var item in cartItems)
+                {
+                    if (!decimal.TryParse(item.Size, out var parsedSize))
+                    {
+                        await transaction.RollbackAsync();
+                        return RedirectToAction("Index", "Cart");
+                    }
+
+                    var inventoryId = inventoryTargets[(item.ShoeId, parsedSize)];
+                    if (!lockedInventory.TryGetValue(inventoryId, out var inventory) ||
+                        inventory.quantity_in_stock < item.Quantity)
+                    {
+                        TempData["Error"] = $"Selected quantity for {item.Shoe.model_name} is no longer available.";
+                        HttpContext.Session.Remove(SessionKey);
+                        await transaction.RollbackAsync();
                         return RedirectToAction("Index", "Cart");
                     }
 
@@ -502,7 +548,7 @@ namespace SmartOrderSystem.Controllers
                     status = "Confirmed",
                     payment_method = state.PaymentMethod ?? "Cash on Delivery",
                     payment_status = "Unpaid",
-                    order_date = DateTime.Now,
+                    order_date = PhTime.Now,
                     shipping_status = "Confirmed",
                     checkout_request_key = CheckoutRequestKey.ToString()
                 };
@@ -538,14 +584,36 @@ namespace SmartOrderSystem.Controllers
                 {
                     TempData["Error"] = "This reservation is no longer eligible for checkout.";
                     HttpContext.Session.Remove(SessionKey);
+                    await transaction.RollbackAsync();
                     return RedirectToAction("Index", "Reservation");
                 }
 
-                var inventory = reservation.ShoeInventory;
+                var inventoryId = reservation.inventory_id;
+                var lockedInventory = await _context.LockInventoryRowsAsync(new[] { inventoryId });
+                if (!lockedInventory.TryGetValue(inventoryId, out var inventory))
+                {
+                    TempData["Error"] = "This reservation has invalid product information.";
+                    await transaction.RollbackAsync();
+                    return RedirectToAction("Details", "Reservation", new { id = state.ReservationId.Value });
+                }
+
+                inventory = await _context.ShoeInventories
+                    .Include(i => i.ShoeCatalog)
+                        .ThenInclude(catalog => catalog!.Promotions)
+                    .FirstOrDefaultAsync(i => i.inventory_id == inventoryId);
+
                 var catalog = inventory?.ShoeCatalog;
                 if (inventory == null || catalog == null || reservation.quantity <= 0)
                 {
                     TempData["Error"] = "This reservation has invalid product information.";
+                    await transaction.RollbackAsync();
+                    return RedirectToAction("Details", "Reservation", new { id = state.ReservationId.Value });
+                }
+
+                if (inventory.quantity_in_stock < reservation.quantity)
+                {
+                    TempData["Error"] = "The reserved item is no longer available in sufficient quantity.";
+                    await transaction.RollbackAsync();
                     return RedirectToAction("Details", "Reservation", new { id = state.ReservationId.Value });
                 }
 
@@ -563,7 +631,7 @@ namespace SmartOrderSystem.Controllers
                     status = "Confirmed",
                     payment_method = state.PaymentMethod ?? "Cash on Delivery",
                     payment_status = "Unpaid",
-                    order_date = DateTime.Now,
+                    order_date = PhTime.Now,
                     shipping_status = "Confirmed",
                     checkout_request_key = CheckoutRequestKey.ToString()
                 };
@@ -584,7 +652,14 @@ namespace SmartOrderSystem.Controllers
             }
             else if (state.InventoryId.HasValue && state.Quantity.HasValue)
             {
-                var inventory = await _context.ShoeInventories
+                var lockedInventory = await _context.LockInventoryRowsAsync(new[] { state.InventoryId.Value });
+                if (!lockedInventory.TryGetValue(state.InventoryId.Value, out var inventory))
+                {
+                    await transaction.RollbackAsync();
+                    return NotFound();
+                }
+
+                inventory = await _context.ShoeInventories
                     .Include(i => i.ShoeCatalog)
                         .ThenInclude(catalog => catalog!.Promotions)
                     .FirstOrDefaultAsync(i => i.inventory_id == state.InventoryId.Value);
@@ -598,6 +673,7 @@ namespace SmartOrderSystem.Controllers
                 {
                     TempData["Error"] = "Selected quantity is no longer available.";
                     HttpContext.Session.Remove(SessionKey);
+                    await transaction.RollbackAsync();
                     return RedirectToAction("Details", "Shop", new { id = inventory.shoe_id });
                 }
 
@@ -615,7 +691,7 @@ namespace SmartOrderSystem.Controllers
                     status = "Confirmed",
                     payment_method = state.PaymentMethod ?? "Cash on Delivery",
                     payment_status = "Unpaid",
-                    order_date = DateTime.Now,
+                    order_date = PhTime.Now,
                     shipping_status = "Confirmed",
                     checkout_request_key = CheckoutRequestKey.ToString()
                 };
@@ -638,12 +714,44 @@ namespace SmartOrderSystem.Controllers
                 return NotFound();
             }
 
-            await transaction.CommitAsync();
+                await transaction.CommitAsync();
 
-            state.CreatedOrderId = order.order_id;
-            SaveState(state);
+                state.CreatedOrderId = order.order_id;
+                SaveState(state);
 
-            return RedirectToAction(nameof(Confirmation), new { orderId = order.order_id });
+                try
+                {
+                    var customer = await _context.Customers
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(c => c.customer_id == order.customer_id);
+                    if (customer != null)
+                    {
+                        await _emailService.SendEmailAsync(
+                            customer.email,
+                            customer.full_name,
+                            $"Order Confirmation - #ORD-{order.order_id:D4}",
+                            $@"<div style=""font-family:Arial,sans-serif;color:#1e293b"">
+  <h2>Thank you for your order</h2>
+  <p>Hi {customer.full_name},</p>
+  <p>Your order <strong>#ORD-{order.order_id:D4}</strong> has been confirmed.</p>
+  <p>Order total: <strong>{order.total_amount:C}</strong></p>
+  <p>Payment method: <strong>{order.payment_method}</strong></p>
+</div>");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to send order confirmation email for order {OrderId}", order.order_id);
+                }
+
+                return RedirectToAction(nameof(Confirmation), new { orderId = order.order_id });
+            }
+            catch (Exception ex) when (IsRetryableCheckoutLockFailure(ex))
+            {
+                await transaction.RollbackAsync();
+                TempData["Error"] = "Another customer is completing an order for this item. Please retry checkout.";
+                return RedirectToAction(nameof(Payment));
+            }
         }
 
         [HttpGet]
@@ -689,7 +797,7 @@ namespace SmartOrderSystem.Controllers
 
             if (existing != null)
             {
-                existing.updated_at = DateTime.Now;
+                existing.updated_at = PhTime.Now;
                 await _context.SaveChangesAsync();
                 return existing;
             }
@@ -708,8 +816,8 @@ namespace SmartOrderSystem.Controllers
                 landmark = landmark,
                 address_type = "Shipping",
                 is_default = !hasAnyAddress,
-                created_at = DateTime.Now,
-                updated_at = DateTime.Now
+                created_at = PhTime.Now,
+                updated_at = PhTime.Now
             };
             _context.CustomerAddresses.Add(address);
             await _context.SaveChangesAsync();

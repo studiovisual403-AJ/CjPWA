@@ -35,7 +35,7 @@ namespace SmartOrderSystem.Controllers
             var expiredReservationIds = await _context.Reservations
                 .Where(r => r.status == "Pending"
                     && r.expires_at.HasValue
-                    && r.expires_at <= DateTime.Now)
+                    && r.expires_at <= PhTime.Now)
                 .Select(r => r.reservation_id)
                 .ToListAsync();
 
@@ -54,7 +54,7 @@ namespace SmartOrderSystem.Controllers
                 if (reservation.status != "Pending")
                     continue;
 
-                if (!reservation.expires_at.HasValue || reservation.expires_at > DateTime.Now)
+                if (!reservation.expires_at.HasValue || reservation.expires_at > PhTime.Now)
                     continue;
 
                 reservation.status = "Expired";
@@ -70,7 +70,7 @@ namespace SmartOrderSystem.Controllers
                 .Where(i => i.inventory_id == inventoryId)
                 .Select(i => (int?)i.quantity_in_stock)
                 .FirstOrDefaultAsync() ?? 0;
-            var heldQuantity = await _context.GetPendingReservationQuantityAsync(inventoryId, DateTime.Now);
+            var heldQuantity = await _context.GetPendingReservationQuantityAsync(inventoryId, PhTime.Now);
             return (int)Math.Max(0L, (long)inventoryQuantity - heldQuantity);
         }
 
@@ -200,8 +200,8 @@ namespace SmartOrderSystem.Controllers
                 inventory_id = inventoryId,
                 quantity = quantity,
                 status = "Pending",
-                reservation_date = DateTime.Now,
-                expires_at = DateTime.Now.AddHours(72)
+                reservation_date = PhTime.Now,
+                expires_at = PhTime.Now.AddHours(72)
             };
 
             _context.Reservations.Add(reservation);

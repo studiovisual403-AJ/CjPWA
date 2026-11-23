@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using SmartOrderSystem.Data;
+using SmartOrderSystem.Helpers;
 
 namespace SmartOrderSystem.Controllers
 {
@@ -68,10 +69,10 @@ namespace SmartOrderSystem.Controllers
             ViewBag.OutOfStockCount = await _context.ShoeInventories.CountAsync(s => s.quantity_in_stock == 0);
             ViewBag.ActiveReservations = await _context.Reservations
                 .CountAsync(r => (r.status == "Pending" || r.status == "Approved")
-                                 && (!r.expires_at.HasValue || r.expires_at > DateTime.Now));
+                                 && (!r.expires_at.HasValue || r.expires_at > PhTime.Now));
             ViewBag.TotalProducts = await _context.ShoeCatalogs.CountAsync();
             ViewBag.UrgentAlerts = ViewBag.OutOfStockCount;
-            var monthStart = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+            var monthStart = new DateTime(PhTime.Now.Year, PhTime.Now.Month, 1);
             var nextMonthStart = monthStart.AddMonths(1);
             ViewBag.TotalMonthlySales = await _context.OrderItems
                 .Where(i => i.Order!.status == "Completed" &&
@@ -79,7 +80,7 @@ namespace SmartOrderSystem.Controllers
                             i.Order.order_date < nextMonthStart)
                 .SumAsync(i => (decimal?)(i.quantity * i.item_price)) ?? 0;
 
-            ViewBag.SalesMonth = DateTime.Now.ToString("MMMM yyyy");
+            ViewBag.SalesMonth = PhTime.Now.ToString("MMMM yyyy");
 
             return View();
         }

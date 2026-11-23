@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SmartOrderSystem.Helpers;
 using SmartOrderSystem.Data;
 using SmartOrderSystem.Models;
 using SmartOrderSystem.Services;
@@ -415,8 +416,8 @@ namespace SmartOrderSystem.Controllers
             return View(promotion ?? new ProductPromotion
             {
                 shoe_id = id,
-                start_date = DateTime.Today,
-                end_date = DateTime.Today.AddDays(14),
+                start_date = PhTime.Now.Date,
+                end_date = PhTime.Now.Date.AddDays(14),
                 status = "Active"
             });
         }
@@ -487,7 +488,7 @@ namespace SmartOrderSystem.Controllers
                 .FirstOrDefaultAsync(p => p.promotion_id == id);
             if (promotion == null) return NotFound();
 
-            var today = DateTime.Today;
+            var today = PhTime.Now.Date;
             var canSend = promotion.status == "Active"
                           && today >= promotion.start_date.Date
                           && today <= promotion.end_date.Date;

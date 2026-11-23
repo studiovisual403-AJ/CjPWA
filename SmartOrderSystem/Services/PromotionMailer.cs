@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using SmartOrderSystem.Data;
+using SmartOrderSystem.Helpers;
 
 namespace SmartOrderSystem.Services
 {
@@ -37,7 +38,7 @@ namespace SmartOrderSystem.Services
             if (promo == null)
                 return new PromoSendResult(false, "Promotion not found.");
 
-            var today = DateTime.Today;
+            var today = PhTime.Now.Date;
 
             if (promo.LastSentAt.HasValue && promo.LastSentAt.Value.Date == today)
                 return new PromoSendResult(false, "This promotion email was already sent today.");
@@ -100,7 +101,7 @@ namespace SmartOrderSystem.Services
 
             if (sent > 0)
             {
-                promo.LastSentAt = DateTime.Now;
+                promo.LastSentAt = PhTime.Now;
                 await _context.SaveChangesAsync(ct);
             }
 

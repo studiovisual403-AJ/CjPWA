@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SmartOrderSystem.Data;
+using SmartOrderSystem.Helpers;
 using SmartOrderSystem.ViewModels;
 
 namespace SmartOrderSystem.Services
@@ -22,7 +23,7 @@ namespace SmartOrderSystem.Services
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
 
-            var since = DateTime.Today.AddDays(-RopLookbackDays);
+            var since = PhTime.Now.Date.AddDays(-RopLookbackDays);
 
             var inventory = await _context.ShoeInventories
                 .AsNoTracking()
@@ -32,7 +33,7 @@ namespace SmartOrderSystem.Services
             var sales = await _context.Orders
                 .AsNoTracking()
                 .Where(o => o.order_date >= since &&
-                            o.order_date <= DateTime.Now &&
+                            o.order_date <= PhTime.Now &&
                             o.status != AdminAlertStatuses.Pending &&
                             o.status != AdminAlertStatuses.Cancelled)
                 .SelectMany(o => o.OrderItems.Select(i => new { i.inventory_id, i.quantity, o.order_date }))

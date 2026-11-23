@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartOrderSystem.Data;
+using SmartOrderSystem.Helpers;
 
 namespace SmartOrderSystem.Services
 {
@@ -22,7 +23,7 @@ namespace SmartOrderSystem.Services
 
         public async Task<AdminAlertSummaryDto> GetSummaryAsync()
         {
-            var now = DateTime.Now;
+            var now = PhTime.Now;
             var since = now.AddDays(-CancellationLookbackDays);
 
             var pendingOrderQuery = _context.Orders

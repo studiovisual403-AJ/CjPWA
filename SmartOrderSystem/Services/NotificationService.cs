@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartOrderSystem.Data;
+using SmartOrderSystem.Helpers;
 using SmartOrderSystem.Models;
 
 namespace SmartOrderSystem.Services
@@ -68,7 +69,7 @@ namespace SmartOrderSystem.Services
                     type = type,
                     title = title,
                     message = message,
-                    created_at = DateTime.Now,
+                    created_at = PhTime.Now,
                     is_read = false
                 });
 
@@ -107,7 +108,7 @@ namespace SmartOrderSystem.Services
                 if (customerIds.Count == 0)
                     return;
 
-                var now = DateTime.Now;
+                var now = PhTime.Now;
 
                 foreach (var id in customerIds)
                 {

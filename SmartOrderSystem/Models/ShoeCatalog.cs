@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
 using System.ComponentModel.DataAnnotations.Schema;
+using SmartOrderSystem.Helpers;
 
 namespace SmartOrderSystem.Models
 
@@ -34,7 +35,7 @@ namespace SmartOrderSystem.Models
 
         public string category { get; set; } = string.Empty;
         [Column("created_at")]
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime CreatedAt { get; set; } = PhTime.Now;
 
         [Column("color")]
 

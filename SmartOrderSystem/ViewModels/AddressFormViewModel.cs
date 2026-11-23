@@ -29,5 +29,6 @@ namespace SmartOrderSystem.ViewModels
 
         public string? PostalCode { get; set; }
         public string? Landmark { get; set; }
+        public string? ReturnUrl { get; set; }
     }
 }

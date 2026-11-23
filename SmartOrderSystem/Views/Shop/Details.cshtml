@@ -88,18 +88,25 @@
 
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-shop-dark flex-fill" onclick="addToCart()"><i class="ti ti-shopping-cart"></i> Add to Cart</button>
-                <button type="button" class="btn btn-shop-primary flex-fill" onclick="proceedToOrder()"><i class="ti ti-receipt"></i> Order</button>
+                <button type="button" class="btn btn-shop-primary flex-fill" onclick="proceedToOrder()"><i class="ti ti-shopping-bag me-1"></i> Buy Now</button>
 
                 <form asp-controller="Reservation" asp-action="Create" method="post" class="d-flex flex-fill">
                     <input type="hidden" name="inventoryId" id="reserveInventoryId" />
                     <input type="hidden" name="quantity" id="reserveQuantity" />
 
                     <button type="submit" class="btn btn-shop-primary flex-fill" onclick="return prepareReservation()">
-                        <i class="ti ti-calendar-check"></i> Reservations
+                        <i class="ti ti-calendar-check"></i> Reserve Now
                     </button>
                 </form>
             </div>
         </div>
+    </div>
+
+    <!-- BACK (BOTTOM) -->
+    <div class="mt-5 pt-3 border-top">
+        <a href="/Shop/Products" class="btn btn-outline-dark d-inline-flex align-items-center gap-1">
+            <i class="ti ti-arrow-left"></i> Back
+        </a>
     </div>
 </div>
 
@@ -166,6 +173,13 @@
         toast.hideTimer = setTimeout(() => {
             toast.classList.remove('show');
         }, 2800);
+    }
+
+    function updateCartBadge(count) {
+        const badge = document.getElementById('cartBadge') || document.querySelector('.cart-badge');
+        if (!badge) return;
+        badge.textContent = count > 99 ? '99+' : count;
+        badge.style.display = count > 0 ? '' : 'none';
     }
 
     function selectSize(el) {
@@ -264,10 +278,7 @@
             }
 
             if (data.success) {
-                const badge = document.querySelector('.cart-badge');
-                if (badge) {
-                    badge.textContent = data.cartCount;
-                }
+                updateCartBadge(data.cartCount);
                 showToast('success', 'Added to cart!');
                 return;
             }
@@ -278,4 +289,3 @@
         }
     }
 </script>
-

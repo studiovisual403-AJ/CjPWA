@@ -70,7 +70,7 @@
                         <div class="co-addr-empty">
                             <i class="ti ti-map-pin-off"></i>
                             <p class="mb-3">You have no saved delivery address yet.</p>
-                            <a asp-controller="Account" asp-action="AddAddress" class="btn btn-danger btn-sm">
+                            <a asp-controller="Account" asp-action="AddAddress" asp-route-returnUrl="/Checkout/Delivery" class="btn btn-danger btn-sm">
                                 <i class="ti ti-plus me-1"></i> Add Delivery Address
                             </a>
                         </div>
@@ -148,7 +148,7 @@
                     <p class="text-muted mb-0">You have no saved addresses yet.</p>
                 }
 
-                <a asp-controller="Account" asp-action="AddAddress" class="co-addr-add-link">
+                <a asp-controller="Account" asp-action="AddAddress" asp-route-returnUrl="/Checkout/Delivery" class="co-addr-add-link">
                     <i class="ti ti-plus"></i> Add New Address
                 </a>
             </div>

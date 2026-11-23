@@ -337,7 +337,7 @@ namespace SmartOrderSystem.Controllers
                 ContactNumber = ContactNumber,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(Password),
                 ReceivePromotions = ReceivePromotions,
-                CreatedAt = DateTime.Now
+                CreatedAt = PhTime.Now
             };
 
             HttpContext.Session.SetString(PendingRegistrationKey, JsonSerializer.Serialize(pending));
@@ -401,7 +401,7 @@ namespace SmartOrderSystem.Controllers
                     email = pending.Email,
                     contact_number = pending.ContactNumber,
                     receive_promotions = pending.ReceivePromotions,
-                    promo_consent_at = pending.ReceivePromotions ? DateTime.Now : null,
+                    promo_consent_at = pending.ReceivePromotions ? PhTime.Now : null,
                     password_hash = pending.PasswordHash
                 };
 
@@ -485,7 +485,7 @@ namespace SmartOrderSystem.Controllers
         // ADDRESSES
         // ============================
         [HttpGet]
-        public IActionResult MyAddresses()
+        public IActionResult MyAddresses(string? returnUrl = null)
         {
             var email = HttpContext.Session.GetString("CustomerUser");
             if (string.IsNullOrEmpty(email))
@@ -505,15 +505,21 @@ namespace SmartOrderSystem.Controllers
                 .ThenByDescending(a => a.updated_at)
                 .ToList();
 
+            ViewData["ReturnUrl"] = Url.IsLocalUrl(returnUrl) ? returnUrl : null;
             return View(addresses);
         }
 
         [HttpGet]
-        public IActionResult AddAddress()
+        public IActionResult AddAddress(string? returnUrl = null)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("CustomerUser")))
             {
                 return RedirectToAction("Login", "Account");
+            }
+
+            if (Url.IsLocalUrl(returnUrl))
+            {
+                return RedirectToAction(nameof(MyAddresses), new { returnUrl });
             }
 
             return RedirectToAction(nameof(MyAddresses));
@@ -578,6 +584,10 @@ namespace SmartOrderSystem.Controllers
             if (!ModelState.IsValid)
             {
                 TempData["Error"] = "Please fill in all required address fields.";
+                if (Url.IsLocalUrl(form.ReturnUrl))
+                {
+                    return Redirect(form.ReturnUrl);
+                }
                 return RedirectToAction("MyAddresses");
             }
 
@@ -600,10 +610,14 @@ namespace SmartOrderSystem.Controllers
                 existing.street_address = form.StreetAddress;
                 existing.postal_code = form.PostalCode;
                 existing.landmark = form.Landmark;
-                existing.updated_at = DateTime.Now;
+                existing.updated_at = PhTime.Now;
 
                 _context.SaveChanges();
                 TempData["Success"] = "Address updated successfully!";
+                if (Url.IsLocalUrl(form.ReturnUrl))
+                {
+                    UpdateCheckoutAddressState(existing);
+                }
             }
             else
             {
@@ -622,13 +636,22 @@ namespace SmartOrderSystem.Controllers
                     postal_code = form.PostalCode,
                     landmark = form.Landmark,
                     is_default = !hasAnyAddress,
-                    created_at = DateTime.Now,
-                    updated_at = DateTime.Now
+                    created_at = PhTime.Now,
+                    updated_at = PhTime.Now
                 };
 
                 _context.CustomerAddresses.Add(address);
                 _context.SaveChanges();
                 TempData["Success"] = "Address added successfully!";
+                if (Url.IsLocalUrl(form.ReturnUrl))
+                {
+                    UpdateCheckoutAddressState(address);
+                }
+            }
+
+            if (Url.IsLocalUrl(form.ReturnUrl))
+            {
+                return Redirect(form.ReturnUrl);
             }
 
             return RedirectToAction("MyAddresses");
@@ -789,7 +812,7 @@ namespace SmartOrderSystem.Controllers
             {
                 if (model.ReceivePromotions && !customer.receive_promotions)
                 {
-                    customer.promo_consent_at = DateTime.Now;
+                    customer.promo_consent_at = PhTime.Now;
                 }
                 else if (!model.ReceivePromotions)
                 {
@@ -874,6 +897,31 @@ namespace SmartOrderSystem.Controllers
         // ============================
         // PRIVATE HELPERS
         // ============================
+        private void UpdateCheckoutAddressState(CustomerAddress address)
+        {
+            var json = HttpContext.Session.GetString("CheckoutState");
+            if (string.IsNullOrEmpty(json))
+            {
+                return;
+            }
+
+            var state = JsonSerializer.Deserialize<CheckoutSessionState>(json);
+            if (state == null)
+            {
+                return;
+            }
+
+            state.FullName = address.recipient_name;
+            state.PhoneNumber = address.contact_number;
+            state.Province = address.province;
+            state.City = address.city;
+            state.Barangay = address.barangay;
+            state.Street = address.street_address;
+            state.Landmark = address.landmark;
+
+            HttpContext.Session.SetString("CheckoutState", JsonSerializer.Serialize(state));
+        }
+
         private bool IsResetAuthorizationValid()
         {
             var verifiedAt = HttpContext.Session.GetString(ResetVerifiedAtKey);
@@ -900,7 +948,7 @@ namespace SmartOrderSystem.Controllers
             }
 
             var pending = JsonSerializer.Deserialize<PendingRegistration>(json);
-            if (pending == null || DateTime.Now - pending.CreatedAt > PendingRegistrationLifetime)
+            if (pending == null || PhTime.Now - pending.CreatedAt > PendingRegistrationLifetime)
             {
                 HttpContext.Session.Remove(PendingRegistrationKey);
                 return null;

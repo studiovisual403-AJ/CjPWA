@@ -103,7 +103,7 @@ namespace SmartOrderSystem.Controllers
                 query = query.Where(s => s.model_name.Contains(searchString) || s.brand.Contains(searchString));
             }
 
-            var cutoffDate = DateTime.Now.AddDays(-14);
+            var cutoffDate = PhTime.Now.AddDays(-14);
 
             query = sort switch
             {

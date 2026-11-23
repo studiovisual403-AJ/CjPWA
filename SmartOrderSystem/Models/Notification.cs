@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using SmartOrderSystem.Helpers;
 
 namespace SmartOrderSystem.Models
 {
@@ -21,7 +22,7 @@ namespace SmartOrderSystem.Models
 
         public string type { get; set; } = string.Empty;
 
-        public DateTime created_at { get; set; } = DateTime.Now;
+        public DateTime created_at { get; set; } = PhTime.Now;
         public bool is_read { get; set; } = false;
 
         [ForeignKey("order_id")]

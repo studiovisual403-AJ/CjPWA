@@ -133,12 +133,13 @@
 
     <!-- CHARTS ROW -->
     <div class="sd-charts-grid">
-        <div class="sd-card">
-            <div class="sd-card-header">
-                <h3>Monthly Sales Trend</h3>
-            </div>
-            <canvas id="monthlyTrendChart"></canvas>
+    <div class="sd-card">
+        <div class="sd-card-header">
+            <h3>Monthly Sales Trend</h3>
         </div>
+        <p class="sr-analytics-note">Compares each month's actual sales against the average of the last 3 months so you can spot growth or slowdowns.</p>
+        <canvas id="monthlyTrendChart"></canvas>
+    </div>
 
         <div class="sd-card">
             <div class="sd-card-header">
@@ -171,18 +172,25 @@
     <div class="sr-analytics-grid">
         <div class="sd-card sr-forecast-card">
             <div class="sd-card-header">
-                <h3 id="srForecastLabel"><i class="ti ti-chart-arrows-vertical"></i> <span>@(Model.NextMonthForecastLabel is null ? "Next-Month Forecast" : $"Forecast for {Model.NextMonthForecastLabel}")</span></h3>
+                <h3 id="srForecastLabel"><i class="ti ti-chart-arrows-vertical"></i> <span>@(Model.NextMonthForecastLabel is null ? "Expected Sales Next Month" : $"Expected Sales for {Model.NextMonthForecastLabel}")</span></h3>
             </div>
             <div class="sr-forecast-value" id="srNextMonthForecast">
                 @(Model.NextMonthForecast.HasValue ? "₱" + Model.NextMonthForecast.Value.ToString("N0") : "Not enough monthly data")
             </div>
-            <p class="sr-analytics-note">Three-month simple moving average</p>
+            <p class="sr-analytics-note">Average of the last 3 complete months &middot; Method: Simple Moving Average (3 months)</p>
+            <details class="report-explain">
+                <summary>How is this computed?</summary>
+                <p>We use sales from the three newest months that are already complete. The current unfinished month is not included, and a month with no sales counts as zero.</p>
+                <p>If fewer than three complete months are available, no sales estimate is shown. For example, sales of ₱90,000, ₱120,000, and ₱150,000 give an estimate of ₱120,000 for next month.</p>
+                <p>The brand, category, and status filters above are applied to the sales used for this estimate.</p>
+            </details>
         </div>
 
         <section class="sd-card sr-abc-card" aria-labelledby="srAbcHeading">
             <div class="sd-card-header">
-                <h3 id="srAbcHeading"><i class="ti ti-chart-dots-3"></i> ABC Analysis</h3>
+                <h3 id="srAbcHeading"><i class="ti ti-chart-dots-3"></i> Product Sales Ranking</h3>
             </div>
+            <p class="sr-analytics-note">Ranked by revenue &middot; Method: ABC Analysis</p>
             <div class="sr-abc-summary" id="srAbcSummary"></div>
             <div class="sr-abc-table-wrap">
                 <table class="sr-abc-table">
@@ -190,14 +198,20 @@
                         <tr>
                             <th>Product</th>
                             <th>Revenue</th>
-                            <th>Share %</th>
-                            <th>Cumulative %</th>
-                            <th>Class</th>
+                            <th>% of Total Sales</th>
+                            <th>Running Total %</th>
+                            <th>Group</th>
                         </tr>
                     </thead>
                     <tbody id="srAbcTableBody"></tbody>
                 </table>
             </div>
+            <details class="report-explain">
+                <summary>How is this computed?</summary>
+                <p>We rank products by sales revenue, starting with the highest. Products in the first 80 percent of ranked sales are Best Sellers, products from 80 percent up to below 95 percent are Regular Sellers, and products from 95 percent onward are Slow Sellers.</p>
+                <p>A product that reaches one of these percentage points is still placed using the sales already reached before that product. For example, with ₱100,000 in total sales, ₱50,000 and ₱25,000 in revenue are Best Sellers, ₱8,000 is a Regular Seller, and ₱2,000 is a Slow Seller.</p>
+                <p>Use this ranking to keep top-selling items stocked and review items that sell slowly.</p>
+            </details>
         </section>
     </div>
 

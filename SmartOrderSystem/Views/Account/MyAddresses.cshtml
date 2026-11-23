@@ -127,6 +127,7 @@
             <form asp-controller="Account" asp-action="SaveAddress" method="post" id="addressForm">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="AddressId" id="AddressId" value="0" />
+                <input type="hidden" name="ReturnUrl" value="@ViewData["ReturnUrl"]" />
 
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold" id="addressModalTitle">Add New Address</h5>

@@ -6,8 +6,18 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.Configure<BrevoSettings>(builder.Configuration.GetSection("Brevo"));
+builder.Services.Configure<BrevoSettings>(options =>
+{
+    var section = builder.Configuration.GetSection("BrevoSmtp");
+    options.Host = section["Host"] ?? "smtp-relay.brevo.com";
+    options.Port = int.TryParse(section["Port"], out var port) ? port : 587;
+    options.Login = section["Username"] ?? string.Empty;
+    options.SmtpKey = section["Password"] ?? string.Empty;
+    options.SenderEmail = section["SenderEmail"] ?? string.Empty;
+    options.SenderName = section["SenderName"] ?? "CJ Shoes";
+});
 builder.Services.AddScoped<IPromoEmailSender, BrevoEmailService>();
+builder.Services.AddScoped<IEmailService, TransactionalEmailService>();
 builder.Services.AddScoped<PromotionMailer>();
 builder.Services.AddScoped<IReorderPointService, ReorderPointService>();
 builder.Services.AddScoped<IAdminAlertService, AdminAlertService>();

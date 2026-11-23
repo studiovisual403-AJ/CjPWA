@@ -37,7 +37,7 @@ namespace SmartOrderSystem.Controllers
         [HttpGet]
         public async Task<IActionResult> Index(DateTime? startDate, DateTime? endDate, string? brand, string? category, string? status, int page = 1)
         {
-            var today = DateTime.Today;
+            var today = PhTime.Now.Date;
             var start = startDate ?? new DateTime(today.Year, today.Month, 1);
             var end = endDate ?? today;
 
@@ -51,7 +51,7 @@ namespace SmartOrderSystem.Controllers
         [HttpGet]
         public async Task<IActionResult> IndexData(DateTime? startDate, DateTime? endDate, string? brand, string? category, string? status, int page = 1)
         {
-            var today = DateTime.Today;
+            var today = PhTime.Now.Date;
             var start = startDate ?? new DateTime(today.Year, today.Month, 1);
             var end = endDate ?? today;
 
@@ -65,7 +65,7 @@ namespace SmartOrderSystem.Controllers
         [HttpGet]
         public async Task<IActionResult> ExportPdf(DateTime? startDate, DateTime? endDate, string? brand, string? category, string? status)
         {
-            var today = DateTime.Today;
+            var today = PhTime.Now.Date;
             var start = startDate ?? new DateTime(today.Year, today.Month, 1);
             var end = endDate ?? today;
             if (end.Date < start.Date)
@@ -294,7 +294,7 @@ namespace SmartOrderSystem.Controllers
                 })
                 .ToList();
             var completeMonthlyRevenue = monthlyRevenue
-                .Where(month => month.Month.AddMonths(1) <= DateTime.Today)
+                .Where(month => month.Month.AddMonths(1) <= PhTime.Now.Date)
                 .ToList();
             var smaAnalysis = ReportAnalytics.CalculateSma(completeMonthlyRevenue);
 

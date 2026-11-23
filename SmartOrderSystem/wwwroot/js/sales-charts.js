@@ -169,7 +169,7 @@
                     pointRadius: 3,
                     pointBackgroundColor: "#3b82f6",
                 }, {
-                    label: "3-month SMA",
+                    label: "3-Month Average Sales",
                     data: rows.map((r) => r.movingAverage),
                     borderColor: "#f97316",
                     backgroundColor: "transparent",
@@ -196,13 +196,15 @@
         canvas.parentElement.style.height = "260px";
     }
 
+    const ABC_LABELS = { A: "Best Sellers (A)", B: "Regular Sellers (B)", C: "Slow Sellers (C)" };
+
     function renderAbcAnalytics(data) {
         if (els.forecastLabel) {
             const label = els.forecastLabel.querySelector("span");
             if (label) {
                 label.textContent = data.nextMonthForecastLabel
-                    ? `Forecast for ${data.nextMonthForecastLabel}`
-                    : "Next-Month Forecast";
+                    ? `Expected Sales for ${data.nextMonthForecastLabel}`
+                    : "Expected Sales Next Month";
             }
         }
 
@@ -216,10 +218,11 @@
         if (els.abcSummary) {
             els.abcSummary.innerHTML = summaries.map((summary) => {
                 const className = ["A", "B", "C"].includes(summary.className) ? summary.className : "C";
+                const count = Number(summary.productCount) || 0;
                 return `
                     <div class="sr-class-summary">
-                        <span class="sr-class-badge sr-class-${className}">Class ${className}</span>
-                        <span>${summary.productCount} products</span>
+                        <span class="sr-class-badge sr-class-${className}">${ABC_LABELS[className]}</span>
+                        <span>${count} product${count === 1 ? "" : "s"}</span>
                         <strong>${(Number(summary.revenueShare || 0) * 100).toFixed(1)}%</strong>
                     </div>
                 `;
@@ -241,7 +244,7 @@
                     <td>${money(product.revenue)}</td>
                     <td>${(Number(product.share || 0) * 100).toFixed(1)}%</td>
                     <td>${(Number(product.cumulativeShare || 0) * 100).toFixed(1)}%</td>
-                    <td><span class="sr-class-badge sr-class-${className}">${className}</span></td>
+                    <td><span class="sr-class-badge sr-class-${className}">${ABC_LABELS[className]}</span></td>
                 </tr>
             `;
         }).join("");

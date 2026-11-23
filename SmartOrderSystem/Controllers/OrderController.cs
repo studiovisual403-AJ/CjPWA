@@ -166,7 +166,7 @@ namespace SmartOrderSystem.Controllers
                 order.status = "Cancelled";
                 order.shipping_status = "Cancelled";
                 order.cancellation_reason = finalReason;
-                order.updated_at = DateTime.Now;
+                order.updated_at = PhTime.Now;
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();

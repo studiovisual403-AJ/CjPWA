@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using SmartOrderSystem.Helpers;
 
 namespace SmartOrderSystem.Models
 {
@@ -27,7 +28,7 @@ namespace SmartOrderSystem.Models
         [Column(TypeName = "decimal(10,2)")]
         public decimal PriceAtAddTime { get; set; }
 
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime CreatedAt { get; set; } = PhTime.Now;
 
         [ForeignKey("ShoeId")]
         public virtual ShoeCatalog Shoe { get; set; }

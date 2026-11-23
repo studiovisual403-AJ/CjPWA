@@ -41,14 +41,14 @@ namespace SmartOrderSystem.Controllers
             var expiredIds = await _context.Reservations
                 .Where(r => r.status == "Pending"
                          && r.expires_at.HasValue
-                         && r.expires_at <= DateTime.Now)
+                         && r.expires_at <= PhTime.Now)
                 .Select(r => r.reservation_id)
                 .ToListAsync();
 
             foreach (var id in expiredIds.OrderBy(x => x))
             {
                 var reservation = await _context.LockReservationAsync(id);
-                if (reservation?.status == "Pending" && reservation.expires_at <= DateTime.Now)
+                if (reservation?.status == "Pending" && reservation.expires_at <= PhTime.Now)
                     reservation.status = "Expired";
             }
 
@@ -169,7 +169,7 @@ namespace SmartOrderSystem.Controllers
                 if (!approving && !cancelling)
                     return BadRequest("That reservation status update is not allowed.");
 
-                if (approving && reservation.expires_at.HasValue && reservation.expires_at.Value <= DateTime.Now)
+                if (approving && reservation.expires_at.HasValue && reservation.expires_at.Value <= PhTime.Now)
                     return BadRequest("This reservation has expired.");
 
                 var lockedInventory = await _context.LockInventoryRowsAsync(new[] { reservation.inventory_id });
@@ -181,14 +181,14 @@ namespace SmartOrderSystem.Controllers
                         return BadRequest("The reservation has invalid inventory or quantity data.");
 
                     var pendingReservationQuantity = await _context.GetPendingReservationQuantityAsync(
-                        reservation.inventory_id, DateTime.Now);
+                        reservation.inventory_id, PhTime.Now);
                     if (reservation.quantity > inventory.quantity_in_stock ||
                         pendingReservationQuantity > inventory.quantity_in_stock)
                         return BadRequest($"Insufficient stock. Available: {Math.Max(0, inventory.quantity_in_stock)}, Required: {reservation.quantity}");
 
                     inventory.quantity_in_stock -= reservation.quantity;
                     reservation.status = "Approved";
-                    reservation.approved_at = DateTime.Now;
+                    reservation.approved_at = PhTime.Now;
                     reservation.approved_by = await GetCurrentAdminIdAsync();
                 }
                 else

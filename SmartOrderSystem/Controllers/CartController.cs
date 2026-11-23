@@ -119,7 +119,7 @@ namespace SmartOrderSystem.Controllers
                     Color = color,
                     Quantity = quantity,
                     PriceAtAddTime = PromotionHelper.GetEffectivePrice(shoe),
-                    CreatedAt = DateTime.Now
+                    CreatedAt = PhTime.Now
                 });
             }
 

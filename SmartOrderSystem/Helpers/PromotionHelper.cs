@@ -17,7 +17,7 @@ namespace SmartOrderSystem.Helpers
 
         public static ProductPromotion? GetCurrentPromotion(ShoeCatalog shoe)
         {
-            var today = DateTime.Today;
+            var today = PhTime.Now.Date;
             return shoe.Promotions?
                 .Where(p => p.status == "Active" && today >= p.start_date.Date && today <= p.end_date.Date)
                 .OrderByDescending(p => p.promotion_id)

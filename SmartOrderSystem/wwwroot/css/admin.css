@@ -3141,3 +3141,11 @@ button[type="submit"].btn-secondary:hover {
     .left-panel { display: none; }
     .right-panel { flex: 1 1 auto; align-items: flex-start; }
 }
+
+.sr-explain { margin-top: .75rem; font-size: .85rem; color: #555; }
+.sr-explain summary { cursor: pointer; font-weight: 600; color: #444; }
+.sr-explain p { margin: .5rem 0 0; line-height: 1.5; }
+
+.report-explain { margin-top: .5rem; font-size: .85rem; color: #555; }
+.report-explain summary { cursor: pointer; font-weight: 600; color: #444; }
+.report-explain p { margin: .5rem 0 0; }

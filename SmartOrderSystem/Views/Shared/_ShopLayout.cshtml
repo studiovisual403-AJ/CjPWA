@@ -19,7 +19,24 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://unpkg.com/@@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
     <link rel="stylesheet" href="~/css/shop.css" asp-append-version="true" />
-
+    <style>
+    @@media (max-width: 767.98px) {
+        .shop-notif-panel {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            max-height: 85vh !important;
+            border-radius: 0 0 16px 16px !important;
+            border-top: none !important;
+            z-index: 2000 !important;
+        }
+    }
+</style>
+    <link rel="manifest" href="~/manifest.json" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="apple-touch-icon" href="~/images/icons/icon-192.png" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
@@ -29,7 +46,9 @@
         <div class="shop-container d-flex justify-content-between align-items-center">
             <span><i class="ti ti-truck-delivery me-1"></i> Shipping fee at first order.</span>
             <div class="d-flex gap-3">
-                <a href="#" class="text-white text-decoration-none small"><i class="ti ti-device-mobile me-1"></i>Install App</a>
+                <a href="#" id="installBtn" class="text-white text-decoration-none small">
+                    <i class="ti ti-device-mobile me-1"></i>Install App
+                </a>
             </div>
         </div>
     </div>
@@ -37,9 +56,9 @@
     <!-- MAIN NAVBAR -->
     <header class="shop-navbar">
         <div class="shop-container d-flex align-items-center gap-4">
-                <a class="shop-logo text-decoration-none" href="/Shop/Index">
-                    <span class="logo-cj-part">CJ</span> <span class="logo-shoes-part">SHOES</span>
-                </a>
+            <a class="shop-logo text-decoration-none" href="/Shop/Index">
+                <span class="logo-cj-part">CJ</span> <span class="logo-shoes-part">SHOES</span>
+            </a>
 
             <form class="flex-grow-1 position-relative" method="get" asp-controller="Shop" asp-action="Products">
                 <i class="ti ti-search position-absolute top-50 translate-middle-y ms-3 text-muted"></i>
@@ -62,26 +81,33 @@
                                 <span class="shop-notif-title">Notifications</span>
                                 <span class="shop-notif-title-badge" id="shopNotifTitleBadge">0</span>
                             </div>
-                            <button class="shop-notif-markread" type="button" id="shopNotifMarkRead">Mark all as read</button>
+                            <div class="d-flex align-items-center">
+                                <button class="shop-notif-markread" type="button" id="shopNotifMarkRead">Mark all as read</button>
+                                <button type="button" class="shop-notif-close" id="shopNotifClose" aria-label="Close"><i class="ti ti-x"></i></button>
+                            </div>
                         </div>
 
                         <div class="shop-notif-list" id="shopNotifList">
                             <div class="shop-notif-empty text-center text-muted small py-4">Loading...</div>
                         </div>
-
                     </div>
                     @Html.AntiForgeryToken()
                 </div>
+
                 @{
-                    var cartCount = ViewBag.CartCount ?? 0;
+                    int cartCount = 0;
+                    if (loggedInCustomer != null)
+                    {
+                        cartCount = DbContext.CartItems
+                            .Where(c => c.CustomerId == loggedInCustomer.customer_id)
+                            .Sum(c => (int?)c.Quantity) ?? 0;
+                    }
                 }
                 <a asp-controller="Cart" asp-action="Index" class="text-dark text-decoration-none position-relative">
                     <i class="ti ti-shopping-cart fs-4"></i>
-                    @if (cartCount > 0)
-                    {
-                        <span class="cart-badge">@cartCount</span>
-                    }
+                    <span class="cart-badge" id="cartBadge" style="@(cartCount > 0 ? "" : "display:none;")">@cartCount</span>
                 </a>
+
                 <div class="shop-account-wrap position-relative">
                     <a href="#" class="text-dark text-decoration-none d-flex align-items-center gap-1" id="shopAccountToggle">
                         <i class="ti ti-user fs-4"></i>
@@ -124,28 +150,28 @@
 
         <nav class="shop-subnav">
             <div class="shop-container d-flex gap-4">
-        @{
-            var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
-            var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
-        }
-            <a asp-controller="Shop" asp-action="Index"
-           class="@(currentController == "Shop" && currentAction == "Index" ? "active" : "")">Home</a>
+                @{
+                    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+                    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+                }
+                <a asp-controller="Shop" asp-action="Index"
+                   class="@(currentController == "Shop" && currentAction == "Index" ? "active" : "")">Home</a>
 
-            <a asp-controller="Shop" asp-action="Products"
-           class="@(currentController == "Shop" && currentAction == "Products" ? "active" : "")">Products</a>
+                <a asp-controller="Shop" asp-action="Products"
+                   class="@(currentController == "Shop" && currentAction == "Products" ? "active" : "")">Products</a>
 
-            <a asp-controller="Reservation" asp-action="Index"
-           class="@(currentController == "Reservation" ? "active" : "")">Reservations</a>
+                <a asp-controller="Reservation" asp-action="Index"
+                   class="@(currentController == "Reservation" ? "active" : "")">Reservations</a>
 
-            <a asp-controller="Order" asp-action="Index"
-           class="@(currentController == "Order" ? "active" : "")">Orders</a>
+                <a asp-controller="Order" asp-action="Index"
+                   class="@(currentController == "Order" ? "active" : "")">Orders</a>
 
-            <a asp-controller="Shop" asp-action="About"
-           class="@(currentController == "Shop" && currentAction == "About" ? "active" : "")">About Us</a>
+                <a asp-controller="Shop" asp-action="About"
+                   class="@(currentController == "Shop" && currentAction == "About" ? "active" : "")">About Us</a>
 
-            <a asp-controller="Shop" asp-action="Contact"
-           class="@(currentController == "Shop" && currentAction == "Contact" ? "active" : "")">Contact</a>
-        </div>
+                <a asp-controller="Shop" asp-action="Contact"
+                   class="@(currentController == "Shop" && currentAction == "Contact" ? "active" : "")">Contact</a>
+            </div>
         </nav>
     </header>
 
@@ -217,6 +243,24 @@
         const shopNotifBell = document.getElementById('shopNotifBell');
         const shopNotifPanel = document.getElementById('shopNotifPanel');
 
+        // On mobile, move the notification panel to <body> so it can sit at the very top of the screen.
+        function placeNotifPanel() {
+            const wrap = document.querySelector('.shop-notif-wrap');
+            const isMobile = window.matchMedia('(max-width: 767.98px)').matches;
+
+            if (isMobile && shopNotifPanel.parentElement !== document.body) {
+                document.body.appendChild(shopNotifPanel);
+            } else if (!isMobile && shopNotifPanel.parentElement !== wrap) {
+                wrap.appendChild(shopNotifPanel);
+            }
+        }
+        placeNotifPanel();
+        window.addEventListener('resize', placeNotifPanel);
+
+        document.getElementById('shopNotifClose').addEventListener('click', function () {
+            shopNotifPanel.classList.remove('shop-notif-open');
+        });
+
         async function loadNotifications() {
             try {
                 const res = await fetch('/Notification/GetRecent');
@@ -240,7 +284,8 @@
                     Cancelled: { cls: 'shop-notif-red', icon: 'ti-circle-x' },
                     ReservationConfirmed: { cls: 'shop-notif-green', icon: 'ti-circle-check' },
                     Promotion: { cls: 'shop-notif-purple', icon: 'ti-discount-2' },
-                    NewArrival: { cls: 'shop-notif-yellow', icon: 'ti-star' }
+                    NewArrival: { cls: 'shop-notif-yellow', icon: 'ti-star' },
+                    Orderupdate: { cls: 'shop-notif-blue', icon: 'ti-package' }
                 };
 
                 listEl.innerHTML = data.notifications.map(n => {
@@ -309,6 +354,54 @@
                 shopAccountPanel.classList.remove('shop-account-open');
             }
         });
+
+        window.updateCartBadge = function (count) {
+            const badge = document.getElementById('cartBadge');
+            if (!badge) return;
+            badge.textContent = count > 99 ? '99+' : count;
+            badge.style.display = count > 0 ? '' : 'none';
+        };
+
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("/service-worker.js");
+            });
+        }
+
+        let deferredPrompt = null;
+        const installBtn = document.getElementById("installBtn");
+
+        window.addEventListener("beforeinstallprompt", e => {
+            e.preventDefault();
+            deferredPrompt = e;
+        });
+
+        window.addEventListener("appinstalled", () => {
+            deferredPrompt = null;
+            if (installBtn) installBtn.style.display = "none";
+        });
+
+        if (installBtn) {
+            if (window.matchMedia("(display-mode: standalone)").matches) {
+                installBtn.style.display = "none";
+            }
+
+            installBtn.addEventListener("click", async e => {
+                e.preventDefault();
+
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    await deferredPrompt.userChoice;
+                    deferredPrompt = null;
+                    return;
+                }
+
+                const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+                alert(isIOS
+                    ? "To Install: tap the Share button, then choose 'Add to Home Screen'."
+                    : "No install prompt? The app may already be installed. Otherwise, open your browser menu (⋮) and tap 'Install app'.");
+            });
+        }
     </script>
 </body>
 </html>

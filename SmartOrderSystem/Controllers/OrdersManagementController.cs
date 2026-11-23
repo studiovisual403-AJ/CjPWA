@@ -17,11 +17,19 @@ namespace SmartOrderSystem.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly INotificationService _notificationService;
+        private readonly IEmailService _emailService;
+        private readonly ILogger<OrdersManagementController> _logger;
 
-        public OrdersManagementController(ApplicationDbContext context, INotificationService notificationService) : base(context)
+        public OrdersManagementController(
+            ApplicationDbContext context,
+            INotificationService notificationService,
+            IEmailService emailService,
+            ILogger<OrdersManagementController> logger) : base(context)
         {
             _context = context;
             _notificationService = notificationService;
+            _emailService = emailService;
+            _logger = logger;
         }
 
         private IQueryable<Order> GetOrderQuery()
@@ -77,6 +85,33 @@ namespace SmartOrderSystem.Controllers
             };
 
             return string.Join(", ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+        }
+
+        private async Task SendStatusEmailAsync(Order order, string subjectStatus, string message)
+        {
+            try
+            {
+                var customer = await _context.Customers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.customer_id == order.customer_id);
+                if (customer == null)
+                    return;
+
+                await _emailService.SendEmailAsync(
+                    customer.email,
+                    customer.full_name,
+                    $"Order #{order.order_id:D4} - {subjectStatus}",
+                    $@"<div style=""font-family:Arial,sans-serif;color:#1e293b"">
+  <h2>Order Status Update</h2>
+  <p>Hi {customer.full_name},</p>
+  <p>{message}</p>
+  <p>Current status: <strong>{order.status}</strong></p>
+</div>");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to send status email for order {OrderId}", order.order_id);
+            }
         }
 
         // 1. INDEX ACTION: LIST OF ORDERS WITH DYNAMIC COUNTERS
@@ -187,7 +222,7 @@ namespace SmartOrderSystem.Controllers
 
                 order.status = "Confirmed";
                 order.shipping_status = "Confirmed";
-                order.updated_at = DateTime.Now;
+                order.updated_at = PhTime.Now;
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
@@ -197,6 +232,10 @@ namespace SmartOrderSystem.Controllers
                     "Order Confirmed",
                     $"Your order #ORD-{order.order_id:D4} has been confirmed and is now being processed.",
                     orderId: order.order_id);
+                await SendStatusEmailAsync(
+                    order,
+                    "Confirmed",
+                    $"Your order #ORD-{order.order_id:D4} has been confirmed and is now being processed.");
 
                 return Json(new { success = true, message = "Order confirmed successfully. Stock was deducted.", newStatus = "Confirmed" });
             }
@@ -255,7 +294,7 @@ namespace SmartOrderSystem.Controllers
                 order.status = "Cancelled";
                 order.shipping_status = "Cancelled";
                 order.cancellation_reason = reason;
-                order.updated_at = DateTime.Now;
+                order.updated_at = PhTime.Now;
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
@@ -265,6 +304,10 @@ namespace SmartOrderSystem.Controllers
                     "Order Cancelled",
                     $"Your order #ORD-{order.order_id:D4} was cancelled. Reason: {reason}",
                     orderId: order.order_id);
+                await SendStatusEmailAsync(
+                    order,
+                    "Cancelled",
+                    $"Your order #ORD-{order.order_id:D4} was cancelled. Reason: {reason}");
 
                 return Json(new { success = true, message = "The order was cancelled successfully." });
             }
@@ -296,9 +339,14 @@ namespace SmartOrderSystem.Controllers
             order.payment_status = "Paid";
             order.status = "Completed";
             order.shipping_status = "Completed";
-            order.updated_at = DateTime.Now;
+            order.updated_at = PhTime.Now;
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            await SendStatusEmailAsync(
+                order,
+                "Completed",
+                $"Payment for your order #ORD-{order.order_id:D4} has been recorded.");
 
             return Json(new { success = true, message = "The order was marked as paid and completed." });
         }
@@ -375,7 +423,7 @@ namespace SmartOrderSystem.Controllers
             order.status = allowedStatuses.First(status =>
             string.Equals(status, normalizedNextStatus, StringComparison.OrdinalIgnoreCase));
             order.shipping_status = order.status;
-            order.updated_at = DateTime.Now;
+            order.updated_at = PhTime.Now;
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
@@ -388,6 +436,7 @@ namespace SmartOrderSystem.Controllers
             };
 
             await _notificationService.NotifyCustomerAsync(order.customer_id, order.status!, notifTitle, notifMessage, orderId: order.order_id);
+            await SendStatusEmailAsync(order, order.status!, notifMessage);
 
             TempData["Success"] = $"Order #ORD-{order.order_id:D4} is now {order.status}. Customer has been notified.";
 

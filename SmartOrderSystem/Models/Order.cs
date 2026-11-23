@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using SmartOrderSystem.Helpers;
 
 namespace SmartOrderSystem.Models
 {
@@ -34,7 +35,7 @@ namespace SmartOrderSystem.Models
         public string payment_status { get; set; } = "Unpaid";
 
         [Column("order_date")]
-        public DateTime order_date { get; set; } = DateTime.Now;
+        public DateTime order_date { get; set; } = PhTime.Now;
 
         [Column("courier")]
         public string? courier { get; set; }

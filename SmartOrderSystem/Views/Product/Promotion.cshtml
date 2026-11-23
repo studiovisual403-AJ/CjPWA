@@ -1,8 +1,9 @@
+@using SmartOrderSystem.Helpers
 @model SmartOrderSystem.Models.ProductPromotion
 @{
     ViewData["Title"] = "Manage Promotion";
     var product = ViewData["Product"] as SmartOrderSystem.Models.ShoeCatalog;
-    var inPeriod = DateTime.Today >= Model.start_date.Date && DateTime.Today <= Model.end_date.Date;
+    var inPeriod = PhTime.Now.Date >= Model.start_date.Date && PhTime.Now.Date <= Model.end_date.Date;
     var canSend = Model.promotion_id != 0 && Model.status == "Active" && inPeriod;
 }
 
