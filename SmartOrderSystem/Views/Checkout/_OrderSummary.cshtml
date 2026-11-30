@@ -40,14 +40,21 @@
         </div>
         <div class="d-flex justify-content-between mb-2">
             <span class="text-muted">Shipping Fee</span>
-            <span>@(Model.ShippingFee == 0 ? "FREE" : $"₱{Model.ShippingFee:N2}")</span>
+            <span id="checkoutShippingFee">@(Model.IsServiceable ? (Model.ShippingFee == 0 ? "FREE" : $"₱{Model.ShippingFee:N2}") : "Unavailable")</span>
         </div>
 
         <hr />
 
         <div class="d-flex justify-content-between align-items-center">
             <span class="fw-bold">Total</span>
-            <span class="fw-bold text-danger fs-5">₱@Model.Total.ToString("N2")</span>
+            @if (Model.IsServiceable)
+            {
+                <span id="checkoutTotal" data-subtotal="@Model.Subtotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="fw-bold text-danger fs-5">₱@Model.Total.ToString("N2")</span>
+            }
+            else
+            {
+                <span id="checkoutTotal" data-subtotal="@Model.Subtotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="fw-bold text-danger fs-5">Select an eligible delivery address</span>
+            }
         </div>
 
         <div class="alert alert-light border mt-3 small mb-0">

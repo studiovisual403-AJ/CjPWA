@@ -62,7 +62,15 @@ namespace SmartOrderSystem.Services
                 }
             }
 
-            await client.DisconnectAsync(true, ct);
+            try
+            {
+                await client.DisconnectAsync(true, ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to cleanly disconnect from the Brevo SMTP server");
+            }
+
             return (sent, failed);
         }
     }

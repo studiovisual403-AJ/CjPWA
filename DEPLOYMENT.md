@@ -5,7 +5,8 @@
 Provide production settings through the host's environment or secret store. Do not commit credentials.
 
 - `ConnectionStrings__DefaultConnection`: production MySQL connection string.
-- `Brevo__Login`, `Brevo__SmtpKey`, and `Brevo__SenderEmail`: email account settings.
+- `BrevoSmtp__Username`, `BrevoSmtp__Password`, and `BrevoSmtp__SenderEmail`: email account settings.
+- `App__UnsubscribeSecret`: secret key used to sign unsubscribe links.
 - `App__BaseUrl`: public application URL, including `https://`.
 - `AllowedHosts`: the public host name.
 

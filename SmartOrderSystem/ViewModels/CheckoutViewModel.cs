@@ -8,6 +8,7 @@ namespace SmartOrderSystem.ViewModels
         public int? ReservationId { get; set; }
         public int? InventoryId { get; set; }
         public int? Quantity { get; set; }
+        public int? SelectedAddressId { get; set; }
         public List<int> CartItemIds { get; set; } = new();
 
         public string? FullName { get; set; }
@@ -36,6 +37,7 @@ namespace SmartOrderSystem.ViewModels
         public decimal Subtotal { get; set; }
         public decimal ShippingFee { get; set; }
         public decimal Total { get; set; }
+        public bool IsServiceable { get; set; }
     }
 
     public class CheckoutCartItemViewModel
@@ -63,6 +65,7 @@ namespace SmartOrderSystem.ViewModels
         public CheckoutOrderSummaryViewModel OrderSummary { get; set; } = new();
         public List<SmartOrderSystem.Models.CustomerAddress> SavedAddresses { get; set; } = new();
         public int? SelectedAddressId { get; set; }
+        public bool SelectedAddressServiceable { get; set; }
     }
 
     public class CheckoutPaymentViewModel

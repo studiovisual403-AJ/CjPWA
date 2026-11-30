@@ -1,4 +1,5 @@
 @model SmartOrderSystem.ViewModels.CheckoutDeliveryViewModel
+@using SmartOrderSystem.Helpers
 
 @{
     Layout = "~/Views/Shared/_ShopLayout.cshtml";
@@ -23,6 +24,17 @@
     {
         <div class="alert alert-danger" asp-validation-summary="ModelOnly"></div>
     }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger" role="alert">@TempData["Error"]</div>
+    }
+    @if (Model.SelectedAddressId.HasValue && !Model.SelectedAddressServiceable && TempData["Error"] == null)
+    {
+        <div class="alert alert-danger" role="alert">
+            Sorry, we currently deliver only within Misamis Oriental, including Cagayan de Oro. Please select an eligible delivery address to continue.
+            <a asp-controller="Account" asp-action="MyAddresses" class="alert-link ms-1">Manage delivery addresses</a>
+        </div>
+    }
 
     <div class="row g-4">
         <div class="col-lg-8">
@@ -30,6 +42,7 @@
                 <div class="card-body p-4">
                     <h5 class="fw-bold mb-1"><i class="ti ti-map-pin me-2"></i>Delivery Details</h5>
                     <p class="text-muted small mb-4">We'll ship your order to your saved address.</p>
+                    <div id="addressServiceabilityStatus" class="alert alert-info py-2 small" role="status" aria-live="polite" hidden></div>
 
                     @if (selected != null)
                     {
@@ -80,7 +93,7 @@
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="SelectedAddressId" id="SelectedAddressId" value="@Model.SelectedAddressId" />
 
-                        <button type="submit" class="btn btn-danger w-100 py-2" @(selected == null ? "disabled" : "")>
+                        <button type="submit" id="continueToPaymentBtn" class="btn btn-danger w-100 py-2" @(selected == null || !Model.SelectedAddressServiceable ? "disabled" : "")>
                             Continue to Payment <i class="ti ti-arrow-right ms-1"></i>
                         </button>
                         <div class="text-center small text-muted mt-2">
@@ -134,6 +147,10 @@
                                             <span>, @address.postal_code</span>
                                         }
                                     </div>
+                                    @if (!ShippingHelper.IsServiceable(address.province, address.city))
+                                    {
+                                        <div class="text-danger small fw-semibold mt-1">Outside the current delivery area</div>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(address.landmark))
                                     {
                                         <div class="text-muted small"><i class="ti ti-flag me-1"></i>Landmark: @address.landmark</div>
@@ -154,7 +171,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-danger" id="useThisAddressBtn">Use This Address</button>
+                <button type="button" class="btn btn-danger" id="useThisAddressBtn" disabled>Use This Address</button>
             </div>
         </div>
     </div>
@@ -162,19 +179,122 @@
 
 @section Scripts {
     <script>
-        document.getElementById('useThisAddressBtn').addEventListener('click', function () {
-            var checked = document.querySelector('input[name="addressOption"]:checked');
-            if (!checked) return;
+        (function () {
+            const radios = document.querySelectorAll('input[name="addressOption"]');
+            const useAddressButton = document.getElementById('useThisAddressBtn');
+            const continueButton = document.getElementById('continueToPaymentBtn');
+            const selectedAddressInput = document.getElementById('SelectedAddressId');
+            const status = document.getElementById('addressServiceabilityStatus');
+            const serviceabilityUrl = '@Url.Action("AddressServiceability", "Checkout")';
+            const notServiceableMessage = 'Sorry, we currently deliver only within Misamis Oriental, including Cagayan de Oro. Please select an eligible delivery address to continue.';
+            let checkedAddressId = null;
+            let checkedServiceability = null;
+            let validationRequest = 0;
 
-            document.getElementById('SelectedAddressId').value = checked.value;
-            document.getElementById('deliveryForm').submit();
-        });
+            function setStatus(message, isServiceable) {
+                status.hidden = false;
+                status.textContent = message;
+                status.className = 'alert py-2 small ' + (isServiceable ? 'alert-success' : 'alert-danger');
+            }
 
-        document.querySelectorAll('.co-addr-option').forEach(function (label) {
-            label.addEventListener('click', function () {
-                document.querySelectorAll('.co-addr-option').forEach(l => l.classList.remove('is-selected'));
-                label.classList.add('is-selected');
+            function formatFee(fee) {
+                return Number(fee) === 0
+                    ? 'FREE'
+                    : '₱' + Number(fee).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            function updateSummary(result) {
+                const feeElement = document.getElementById('checkoutShippingFee');
+                const totalElement = document.getElementById('checkoutTotal');
+                if (!feeElement || !totalElement) return;
+
+                if (!result.serviceable) {
+                    feeElement.textContent = 'Unavailable';
+                    totalElement.textContent = 'Select an eligible delivery address';
+                    return;
+                }
+
+                const fee = Number(result.shippingFee);
+                feeElement.textContent = formatFee(fee);
+                totalElement.textContent = '₱' + (Number(totalElement.dataset.subtotal) + fee)
+                    .toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            async function validateAddress(addressId) {
+                const request = ++validationRequest;
+                checkedAddressId = addressId;
+                checkedServiceability = null;
+                useAddressButton.disabled = true;
+                if (continueButton) continueButton.disabled = true;
+                setStatus('Checking this delivery address...', false);
+
+                try {
+                    const response = await fetch(serviceabilityUrl + '?addressId=' + encodeURIComponent(addressId), {
+                        method: 'GET',
+                        cache: 'no-store',
+                        headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
+                    });
+                    if (!response.ok) throw new Error('Address verification failed.');
+
+                    const result = await response.json();
+                    if (request !== validationRequest || checkedAddressId !== addressId) return;
+
+                    checkedServiceability = result.serviceable;
+                    updateSummary(result);
+                    setStatus(result.serviceable
+                        ? 'This address is serviceable. Shipping fee: ' + formatFee(result.shippingFee) + '.'
+                        : (result.message || notServiceableMessage), result.serviceable);
+                    useAddressButton.disabled = !result.serviceable;
+                    if (continueButton) {
+                        continueButton.disabled = !result.serviceable ||
+                            selectedAddressInput.value !== addressId;
+                    }
+                } catch {
+                    if (request !== validationRequest || checkedAddressId !== addressId) return;
+                    updateSummary({ serviceable: false });
+                    setStatus('Unable to verify this address right now. Please try again.', false);
+                    useAddressButton.disabled = true;
+                    if (continueButton) continueButton.disabled = true;
+                }
+            }
+
+            radios.forEach(function (radio) {
+                radio.addEventListener('change', function () {
+                    document.querySelectorAll('.co-addr-option').forEach(function (label) {
+                        label.classList.remove('is-selected');
+                    });
+                    radio.closest('.co-addr-option').classList.add('is-selected');
+                    validateAddress(radio.value);
+                });
             });
-        });
+
+            useAddressButton.addEventListener('click', function () {
+                const selected = document.querySelector('input[name="addressOption"]:checked');
+                if (!selected || checkedAddressId !== selected.value || checkedServiceability !== true) return;
+                selectedAddressInput.value = selected.value;
+                document.getElementById('deliveryForm').submit();
+            });
+
+            const initialSelection = document.querySelector('input[name="addressOption"]:checked');
+            if (initialSelection) validateAddress(initialSelection.value);
+
+            document.getElementById('changeAddressModal').addEventListener('hidden.bs.modal', function () {
+                const currentSelection = Array.from(radios).find(function (radio) {
+                    return radio.value === selectedAddressInput.value;
+                });
+                if (!currentSelection) return;
+
+                currentSelection.checked = true;
+                document.querySelectorAll('.co-addr-option').forEach(function (label) {
+                    label.classList.toggle('is-selected', label.contains(currentSelection));
+                });
+                validateAddress(currentSelection.value);
+            });
+
+            window.addEventListener('pageshow', function () {
+                const currentSelection = document.querySelector('input[name="addressOption"]:checked');
+                if (currentSelection) validateAddress(currentSelection.value);
+            });
+        })();
     </script>
 }

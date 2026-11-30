@@ -17,6 +17,7 @@ namespace SmartOrderSystem.Controllers
         private readonly IEmailService _emailService;
         private readonly ILogger<CheckoutController> _logger;
         private const string SessionKey = "CheckoutState";
+        private const string NotServiceableMessage = "Sorry, we currently deliver only within Misamis Oriental, including Cagayan de Oro. Please select an eligible delivery address to continue.";
 
         public CheckoutController(ApplicationDbContext context, IEmailService emailService, ILogger<CheckoutController> logger)
         {
@@ -82,14 +83,21 @@ namespace SmartOrderSystem.Controllers
             await PrefillAddressAsync(state, customerId.Value);
             SaveState(state);
 
-            var summary = await BuildOrderSummaryAsync(state, customerId.Value, state.City);
+            var address = state.SelectedAddressId.HasValue
+                ? await _context.CustomerAddresses.FirstOrDefaultAsync(a =>
+                    a.address_id == state.SelectedAddressId.Value && a.customer_id == customerId.Value)
+                : null;
+            if (address == null || !ShippingHelper.IsServiceable(address.province, address.city))
+                return RedirectToAction(nameof(Delivery));
+
+            var destination = new ShippingDestination(address.province, address.city, address.barangay);
+            var summary = await BuildOrderSummaryAsync(state, customerId.Value, destination);
             return summary == null ? NotFound() : View(summary);
         }
 
         private async Task<CheckoutOrderSummaryViewModel?> BuildOrderSummaryFromReservationAsync(
             int reservationId,
-            string? city,
-            bool isFirstOrder)
+            ShippingDestination? destination)
         {
             var reservation = await _context.Reservations
                 .Include(r => r.ShoeInventory)
@@ -102,7 +110,10 @@ namespace SmartOrderSystem.Controllers
                 return null;
 
             var pricing = PromotionHelper.CalculatePrice(catalog, reservation.quantity);
-            var totals = ShippingHelper.CalculateTotals(pricing.Subtotal, city, isFirstOrder);
+            var serviceable = destination != null && ShippingHelper.IsServiceable(destination.Province, destination.City);
+            var totals = serviceable
+                ? ShippingHelper.CalculateTotals(pricing.Subtotal, destination)
+                : (Subtotal: pricing.Subtotal, Shipping: 0m, Total: pricing.Subtotal);
 
             return new CheckoutOrderSummaryViewModel
             {
@@ -114,7 +125,8 @@ namespace SmartOrderSystem.Controllers
                 UnitPrice = pricing.UnitPrice,
                 Subtotal = pricing.Subtotal,
                 ShippingFee = totals.Shipping,
-                Total = totals.Total
+                Total = totals.Total,
+                IsServiceable = serviceable
             };
         }
 
@@ -122,8 +134,7 @@ namespace SmartOrderSystem.Controllers
         (
             int inventoryId,
             int quantity,
-            string? city,
-            bool isFirstOrder)
+            ShippingDestination? destination)
         {
             var inventory = await _context.ShoeInventories
                 .Include(i => i.ShoeCatalog)
@@ -135,7 +146,10 @@ namespace SmartOrderSystem.Controllers
                 return null;
 
             var pricing = PromotionHelper.CalculatePrice(catalog, quantity);
-            var totals = ShippingHelper.CalculateTotals(pricing.Subtotal, city, isFirstOrder);
+            var serviceable = destination != null && ShippingHelper.IsServiceable(destination.Province, destination.City);
+            var totals = serviceable
+                ? ShippingHelper.CalculateTotals(pricing.Subtotal, destination)
+                : (Subtotal: pricing.Subtotal, Shipping: 0m, Total: pricing.Subtotal);
 
             return new CheckoutOrderSummaryViewModel
             {
@@ -147,7 +161,8 @@ namespace SmartOrderSystem.Controllers
                 UnitPrice = pricing.UnitPrice,
                 Subtotal = pricing.Subtotal,
                 ShippingFee = totals.Shipping,
-                Total = totals.Total
+                Total = totals.Total,
+                IsServiceable = serviceable
             };
         }
 
@@ -155,8 +170,7 @@ namespace SmartOrderSystem.Controllers
         (
             List<int> cartItemIds,
             int customerId,
-            string? city,
-            bool isFirstOrder)
+            ShippingDestination? destination)
         {
             var cartItems = await _context.CartItems
                 .Include(c => c.Shoe)
@@ -184,31 +198,32 @@ namespace SmartOrderSystem.Controllers
                 summary.Subtotal += pricing.Subtotal;
             }
 
-            var totals = ShippingHelper.CalculateTotals(summary.Subtotal, city, isFirstOrder);
+            var serviceable = destination != null && ShippingHelper.IsServiceable(destination.Province, destination.City);
+            var totals = serviceable
+                ? ShippingHelper.CalculateTotals(summary.Subtotal, destination)
+                : (Subtotal: summary.Subtotal, Shipping: 0m, Total: summary.Subtotal);
             summary.ShippingFee = totals.Shipping;
             summary.Total = totals.Total;
+            summary.IsServiceable = serviceable;
             return summary;
         }
 
         private async Task<CheckoutOrderSummaryViewModel?> BuildOrderSummaryAsync(
             CheckoutSessionState state,
             int customerId,
-            string? city)
+            ShippingDestination? destination)
         {
-            var isFirstOrder = await IsFirstOrderAsync();
-
             if (state.CartItemIds.Any())
-                return await BuildOrderSummaryFromCartAsync(state.CartItemIds, customerId, city, isFirstOrder);
+                return await BuildOrderSummaryFromCartAsync(state.CartItemIds, customerId, destination);
 
             if (state.ReservationId.HasValue)
-                return await BuildOrderSummaryFromReservationAsync(state.ReservationId.Value, city, isFirstOrder);
+                return await BuildOrderSummaryFromReservationAsync(state.ReservationId.Value, destination);
 
             if (state.InventoryId.HasValue && state.Quantity.HasValue)
                 return await BuildOrderSummaryFromInventoryAsync(
                     state.InventoryId.Value,
                     state.Quantity.Value,
-                    city,
-                    isFirstOrder);
+                    destination);
 
             return null;
         }
@@ -283,7 +298,8 @@ namespace SmartOrderSystem.Controllers
                 .ThenByDescending(a => a.updated_at)
                 .ToListAsync();
 
-            var selected = savedAddresses.FirstOrDefault(a =>
+            var selected = savedAddresses.FirstOrDefault(a => a.address_id == state.SelectedAddressId) ??
+                savedAddresses.FirstOrDefault(a =>
                 a.recipient_name == state.FullName &&
                 a.contact_number == state.PhoneNumber &&
                 a.province == state.Province &&
@@ -292,9 +308,19 @@ namespace SmartOrderSystem.Controllers
                 a.street_address == state.Street &&
                 a.landmark == state.Landmark) ?? savedAddresses.FirstOrDefault();
 
-            var summary = await BuildOrderSummaryAsync(state, customerId.Value, selected?.city ?? state.City);
+            var destination = selected != null
+                ? new ShippingDestination(selected.province, selected.city, selected.barangay)
+                : null;
+
+            var summary = await BuildOrderSummaryAsync(state, customerId.Value, destination);
             if (summary == null)
                 return NotFound();
+
+            if (selected != null && state.SelectedAddressId != selected.address_id)
+            {
+                state.SelectedAddressId = selected.address_id;
+                SaveState(state);
+            }
 
             var vm = new CheckoutDeliveryViewModel
             {
@@ -307,7 +333,9 @@ namespace SmartOrderSystem.Controllers
                 Landmark = state.Landmark,
                 OrderSummary = summary,
                 SavedAddresses = savedAddresses,
-                SelectedAddressId = selected?.address_id
+                SelectedAddressId = selected?.address_id,
+                SelectedAddressServiceable = selected != null &&
+                    ShippingHelper.IsServiceable(selected.province, selected.city)
             };
 
             return View(vm);
@@ -323,6 +351,7 @@ namespace SmartOrderSystem.Controllers
 
             if (defaultAddress != null)
             {
+                state.SelectedAddressId = defaultAddress.address_id;
                 state.FullName = defaultAddress.recipient_name;
                 state.PhoneNumber = defaultAddress.contact_number;
                 state.Province = defaultAddress.province;
@@ -357,6 +386,24 @@ namespace SmartOrderSystem.Controllers
                 return RedirectToAction(nameof(Delivery));
             }
 
+            if (!ShippingHelper.IsServiceable(address.province, address.city))
+            {
+                state.SelectedAddressId = address.address_id;
+                state.FullName = address.recipient_name;
+                state.PhoneNumber = address.contact_number;
+                state.Province = address.province;
+                state.City = address.city;
+                state.Barangay = address.barangay;
+                state.Street = address.street_address;
+                state.Landmark = address.landmark;
+                state.DeliveryCompleted = false;
+                state.PaymentCompleted = false;
+                SaveState(state);
+                TempData["Error"] = NotServiceableMessage;
+                return RedirectToAction(nameof(Delivery));
+            }
+
+            state.SelectedAddressId = address.address_id;
             state.FullName = address.recipient_name;
             state.PhoneNumber = address.contact_number;
             state.Province = address.province;
@@ -368,6 +415,41 @@ namespace SmartOrderSystem.Controllers
             SaveState(state);
 
             return RedirectToAction(nameof(Payment));
+        }
+
+        [HttpGet]
+        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+        public async Task<IActionResult> AddressServiceability(int? addressId)
+        {
+            Response.Headers.CacheControl = "no-store, no-cache, max-age=0";
+
+            var customerId = await GetCurrentCustomerIdAsync();
+            if (customerId == null)
+                return Unauthorized();
+
+            var addresses = _context.CustomerAddresses
+                .AsNoTracking()
+                .Where(a => a.customer_id == customerId.Value);
+            var address = addressId.HasValue
+                ? await addresses.FirstOrDefaultAsync(a => a.address_id == addressId.Value)
+                : await addresses.OrderByDescending(a => a.is_default)
+                    .ThenByDescending(a => a.updated_at)
+                    .FirstOrDefaultAsync();
+            if (address == null)
+                return addressId.HasValue
+                    ? NotFound()
+                    : Json(new { hasAddress = false, serviceable = false, shippingFee = (decimal?)null, message = (string?)null });
+
+            var serviceable = ShippingHelper.IsServiceable(address.province, address.city);
+            return Json(new
+            {
+                hasAddress = true,
+                serviceable,
+                shippingFee = serviceable
+                    ? ShippingHelper.CalculateShipping(new ShippingDestination(address.province, address.city, address.barangay))
+                    : (decimal?)null,
+                message = serviceable ? null : NotServiceableMessage
+            });
         }
 
         public async Task<IActionResult> Payment()
@@ -383,7 +465,21 @@ namespace SmartOrderSystem.Controllers
                 return RedirectToAction(nameof(Delivery));
             }
 
-            var summary = await BuildOrderSummaryAsync(state, customerId.Value, state.City);
+            var address = state.SelectedAddressId.HasValue
+                ? await _context.CustomerAddresses.FirstOrDefaultAsync(a =>
+                    a.address_id == state.SelectedAddressId.Value && a.customer_id == customerId.Value)
+                : null;
+            if (address == null || !ShippingHelper.IsServiceable(address.province, address.city))
+            {
+                state.DeliveryCompleted = false;
+                state.PaymentCompleted = false;
+                SaveState(state);
+                TempData["Error"] = NotServiceableMessage;
+                return RedirectToAction(nameof(Delivery));
+            }
+
+            var destination = new ShippingDestination(address.province, address.city, address.barangay);
+            var summary = await BuildOrderSummaryAsync(state, customerId.Value, destination);
             if (summary == null)
                 return NotFound();
 
@@ -413,6 +509,19 @@ namespace SmartOrderSystem.Controllers
             if (state == null || !state.DeliveryCompleted)
             {
                 TempData["Error"] = "Please complete the checkout steps first.";
+                return RedirectToAction(nameof(Delivery));
+            }
+
+            var selectedAddress = state.SelectedAddressId.HasValue
+                ? await _context.CustomerAddresses.FirstOrDefaultAsync(a =>
+                    a.address_id == state.SelectedAddressId.Value && a.customer_id == customerId.Value)
+                : null;
+            if (selectedAddress == null || !ShippingHelper.IsServiceable(selectedAddress.province, selectedAddress.city))
+            {
+                state.DeliveryCompleted = false;
+                state.PaymentCompleted = false;
+                SaveState(state);
+                TempData["Error"] = NotServiceableMessage;
                 return RedirectToAction(nameof(Delivery));
             }
 
@@ -460,8 +569,21 @@ namespace SmartOrderSystem.Controllers
 
             try
             {
-                var isFirstOrder = await IsFirstOrderAsync();
                 Order order;
+                var orderAddress = state.SelectedAddressId.HasValue
+                    ? await _context.CustomerAddresses.FirstOrDefaultAsync(a =>
+                        a.address_id == state.SelectedAddressId.Value && a.customer_id == customerId.Value)
+                    : null;
+
+                if (orderAddress == null || !ShippingHelper.IsServiceable(orderAddress.province, orderAddress.city))
+                {
+                    await transaction.RollbackAsync();
+                    state.DeliveryCompleted = false;
+                    state.PaymentCompleted = false;
+                    SaveState(state);
+                    TempData["Error"] = NotServiceableMessage;
+                    return RedirectToAction(nameof(Delivery));
+                }
 
             if (state.CartItemIds.Any())
             {
@@ -532,17 +654,18 @@ namespace SmartOrderSystem.Controllers
                     cartInventory.Add((item, inventory));
                 }
 
-                var address = await CreateAddressAsync(state, customerId.Value);
                 var pricingByCartItemId = cartItems.ToDictionary(
                     item => item.CartItemId,
                     item => PromotionHelper.CalculatePrice(item.Shoe, item.Quantity));
                 var subtotal = pricingByCartItemId.Values.Sum(pricing => pricing.Subtotal);
-                var totals = ShippingHelper.CalculateTotals(subtotal, address.city, isFirstOrder);
+                var totals = ShippingHelper.CalculateTotals(
+                    subtotal,
+                    new ShippingDestination(orderAddress.province, orderAddress.city, orderAddress.barangay));
 
                 order = new Order
                 {
                     customer_id = customerId.Value,
-                    address_id = address.address_id,
+                    address_id = orderAddress.address_id,
                     shipping_fee = totals.Shipping,
                     total_amount = totals.Total,
                     status = "Confirmed",
@@ -617,15 +740,15 @@ namespace SmartOrderSystem.Controllers
                     return RedirectToAction("Details", "Reservation", new { id = state.ReservationId.Value });
                 }
 
-                var address = await CreateAddressAsync(state, customerId.Value);
-
                 var pricing = PromotionHelper.CalculatePrice(catalog, reservation.quantity);
-                var totals = ShippingHelper.CalculateTotals(pricing.Subtotal, address.city, isFirstOrder);
+                var totals = ShippingHelper.CalculateTotals(
+                    pricing.Subtotal,
+                    new ShippingDestination(orderAddress.province, orderAddress.city, orderAddress.barangay));
 
                 order = new Order
                 {
                     customer_id = customerId.Value,
-                    address_id = address.address_id,
+                    address_id = orderAddress.address_id,
                     shipping_fee = totals.Shipping,
                     total_amount = totals.Total,
                     status = "Confirmed",
@@ -677,15 +800,15 @@ namespace SmartOrderSystem.Controllers
                     return RedirectToAction("Details", "Shop", new { id = inventory.shoe_id });
                 }
 
-                var address = await CreateAddressAsync(state, customerId.Value);
-
                 var pricing = PromotionHelper.CalculatePrice(catalog, qty);
-                var totals = ShippingHelper.CalculateTotals(pricing.Subtotal, address.city, isFirstOrder);
+                var totals = ShippingHelper.CalculateTotals(
+                    pricing.Subtotal,
+                    new ShippingDestination(orderAddress.province, orderAddress.city, orderAddress.barangay));
 
                 order = new Order
                 {
                     customer_id = customerId.Value,
-                    address_id = address.address_id,
+                    address_id = orderAddress.address_id,
                     shipping_fee = totals.Shipping,
                     total_amount = totals.Total,
                     status = "Confirmed",
@@ -762,66 +885,6 @@ namespace SmartOrderSystem.Controllers
                 return RedirectToAction("Login", "Account");
 
             return await ShowConfirmation(orderId, customerId.Value);
-        }
-
-        private async Task<bool> IsFirstOrderAsync()
-        {
-            var customerId = await GetCurrentCustomerIdAsync();
-            if (customerId == null)
-                return false;
-
-            return !await _context.Orders.AnyAsync(o =>
-                o.customer_id == customerId.Value &&
-                o.status != "Cancelled");
-        }
-
-        private async Task<CustomerAddress> CreateAddressAsync(CheckoutSessionState state, int customerId)
-        {
-            var fullName = state.FullName ?? string.Empty;
-            var phone = state.PhoneNumber ?? string.Empty;
-            var province = state.Province ?? string.Empty;
-            var city = state.City ?? string.Empty;
-            var barangay = state.Barangay ?? string.Empty;
-            var street = state.Street ?? string.Empty;
-            var landmark = state.Landmark;
-
-            var existing = await _context.CustomerAddresses.FirstOrDefaultAsync(a =>
-                a.customer_id == customerId &&
-                a.recipient_name == fullName &&
-                a.contact_number == phone &&
-                a.province == province &&
-                a.city == city &&
-                a.barangay == barangay &&
-                a.street_address == street &&
-                a.landmark == landmark);
-
-            if (existing != null)
-            {
-                existing.updated_at = PhTime.Now;
-                await _context.SaveChangesAsync();
-                return existing;
-            }
-
-            var hasAnyAddress = await _context.CustomerAddresses.AnyAsync(a => a.customer_id == customerId);
-
-            var address = new CustomerAddress
-            {
-                customer_id = customerId,
-                recipient_name = fullName,
-                contact_number = phone,
-                province = province,
-                city = city,
-                barangay = barangay,
-                street_address = street,
-                landmark = landmark,
-                address_type = "Shipping",
-                is_default = !hasAnyAddress,
-                created_at = PhTime.Now,
-                updated_at = PhTime.Now
-            };
-            _context.CustomerAddresses.Add(address);
-            await _context.SaveChangesAsync();
-            return address;
         }
 
         private async Task<IActionResult> ShowConfirmation(int orderId, int customerId)

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using SmartOrderSystem.Data;
 using SmartOrderSystem.Helpers;
@@ -25,10 +26,12 @@ namespace SmartOrderSystem.Controllers
         private static readonly TimeSpan PendingRegistrationLifetime = TimeSpan.FromMinutes(30);
 
         private readonly ApplicationDbContext _context;
+        private readonly IConfiguration _configuration;
 
-        public AccountController(ApplicationDbContext context)
+        public AccountController(ApplicationDbContext context, IConfiguration configuration)
         {
             _context = context;
+            _configuration = configuration;
         }
 
         // ============================
@@ -753,6 +756,27 @@ namespace SmartOrderSystem.Controllers
         // ============================
         // EDIT PROFILE
         // ============================
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult Unsubscribe(int c, string? t)
+        {
+            var secret = _configuration["App:UnsubscribeSecret"];
+            var customer = _context.Customers.FirstOrDefault(customer => customer.customer_id == c);
+
+            if (customer == null ||
+                string.IsNullOrEmpty(secret) ||
+                !PromoUnsubscribeToken.Verify(c, t, secret))
+            {
+                ViewBag.LinkInvalid = true;
+                return View("Unsubscribed");
+            }
+
+            customer.receive_promotions = false;
+            customer.promo_consent_at = null;
+            _context.SaveChanges();
+            return View("Unsubscribed");
+        }
+
         [HttpGet]
         public IActionResult EditProfile()
         {
@@ -913,6 +937,7 @@ namespace SmartOrderSystem.Controllers
 
             state.FullName = address.recipient_name;
             state.PhoneNumber = address.contact_number;
+            state.SelectedAddressId = address.address_id;
             state.Province = address.province;
             state.City = address.city;
             state.Barangay = address.barangay;

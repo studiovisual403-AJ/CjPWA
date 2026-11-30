@@ -4,6 +4,9 @@ namespace SmartOrderSystem.Models.ViewModels
     {
         public List<CartItemDisplay> Items { get; set; } = new();
         public decimal Subtotal { get; set; }
+        public bool HasDeliveryAddress { get; set; }
+        public bool DefaultAddressServiceable { get; set; }
+        public decimal DefaultShippingFee { get; set; }
     }
 
     public class CartItemDisplay

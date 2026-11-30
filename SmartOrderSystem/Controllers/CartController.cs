@@ -66,6 +66,23 @@ namespace SmartOrderSystem.Controllers
 
             vm.Subtotal = vm.Items.Sum(i => i.LineTotal);
 
+            var defaultAddress = await _context.CustomerAddresses
+                .Where(a => a.customer_id == customerId.Value)
+                .OrderByDescending(a => a.is_default)
+                .ThenByDescending(a => a.updated_at)
+                .FirstOrDefaultAsync();
+
+            if (defaultAddress != null)
+            {
+                vm.HasDeliveryAddress = true;
+                vm.DefaultAddressServiceable = ShippingHelper.IsServiceable(defaultAddress.province, defaultAddress.city);
+                if (vm.DefaultAddressServiceable)
+                {
+                    vm.DefaultShippingFee = ShippingHelper.CalculateShipping(
+                        new ShippingDestination(defaultAddress.province, defaultAddress.city, defaultAddress.barangay));
+                }
+            }
+
             return View(vm);
         }
 

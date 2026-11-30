@@ -49,11 +49,16 @@ namespace SmartOrderSystem.Services
             var recipients = await _context.Customers
                 .AsNoTracking()
                 .Where(c => c.receive_promotions && c.email != "")
-                .Select(c => new { c.full_name, c.email })
+                .Select(c => new { c.customer_id, c.full_name, c.email })
                 .ToListAsync(ct);
 
             if (recipients.Count == 0)
                 return new PromoSendResult(false, "No customers have opted in to receive promotions.");
+
+            recipients = recipients
+                .GroupBy(r => r.email, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToList();
 
             if (recipients.Count > DailyLimit)
                 return new PromoSendResult(false,
@@ -74,6 +79,10 @@ namespace SmartOrderSystem.Services
 
             var baseUrl = baseUri.ToString().TrimEnd('/');
             var manageUrl = $"{baseUrl}/Account/EditProfile";
+            var unsubscribeSecret = _config["App:UnsubscribeSecret"];
+            if (string.IsNullOrEmpty(unsubscribeSecret))
+                return new PromoSendResult(false, "The unsubscribe signing secret is not configured.");
+
             var campaign = WebUtility.HtmlEncode(promo.campaign_name);
             var discount = promo.discount_percentage.ToString("0.##");
             var until = promo.end_date.ToString("MMMM d, yyyy");
@@ -84,8 +93,27 @@ namespace SmartOrderSystem.Services
                     r.email,
                     r.full_name,
                     subject,
-                    BuildBody(WebUtility.HtmlEncode(r.full_name), campaign, productName, discount, until, manageUrl)))
+                    BuildBody(
+                        WebUtility.HtmlEncode(r.full_name),
+                        campaign,
+                        productName,
+                        discount,
+                        until,
+                        manageUrl,
+                        $"{baseUrl}/Account/Unsubscribe?c={r.customer_id}&t={PromoUnsubscribeToken.Create(r.customer_id, unsubscribeSecret)}")))
                 .ToList();
+
+            var previousLastSentAt = promo.LastSentAt;
+            var now = PhTime.Now;
+            var claimedAt = new DateTime(now.Ticks - now.Ticks % 10, now.Kind);
+            var tomorrow = today.AddDays(1);
+            var claimed = await _context.ProductPromotions
+                .Where(p => p.promotion_id == promotionId &&
+                            (!p.LastSentAt.HasValue || p.LastSentAt < today || p.LastSentAt >= tomorrow))
+                .ExecuteUpdateAsync(update => update.SetProperty(p => p.LastSentAt, claimedAt), ct);
+
+            if (claimed == 0)
+                return new PromoSendResult(false, "This promotion email was already sent today.");
 
             int sent;
             int failed;
@@ -96,25 +124,44 @@ namespace SmartOrderSystem.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Promotion {PromotionId} email send failed", promotionId);
-                return new PromoSendResult(false, "Could not connect to the email service. Check the Brevo settings.");
-            }
+                try
+                {
+                    var released = await _context.ProductPromotions
+                        .Where(p => p.promotion_id == promotionId && p.LastSentAt == claimedAt)
+                        .ExecuteUpdateAsync(update => update.SetProperty(p => p.LastSentAt, previousLastSentAt), CancellationToken.None);
+                    if (released == 0)
+                    {
+                        _logger.LogError("Could not release the send claim for promotion {PromotionId}", promotionId);
+                        return new PromoSendResult(false, "Email service failed before sending; the send claim could not be released. Contact an administrator.");
+                    }
+                }
+                catch (Exception resetException)
+                {
+                    _logger.LogError(resetException, "Could not release the send claim for promotion {PromotionId}", promotionId);
+                    return new PromoSendResult(false, "Email service failed before sending; the send claim could not be released. Contact an administrator.");
+                }
 
-            if (sent > 0)
-            {
-                promo.LastSentAt = PhTime.Now;
-                await _context.SaveChangesAsync(ct);
+                return new PromoSendResult(false, "Could not connect to the email service. No emails were sent; you can retry after checking the Brevo settings.");
             }
 
             return new PromoSendResult(sent > 0, $"Promotion emails sent: {sent}. Failed: {failed}.");
         }
 
-        private static string BuildBody(string name, string campaign, string product, string discount, string until, string manageUrl) =>
+        private static string BuildBody(
+            string name,
+            string campaign,
+            string product,
+            string discount,
+            string until,
+            string manageUrl,
+            string unsubscribeUrl) =>
 $@"<div style=""font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1e293b"">
   <h2 style=""margin-bottom:4px"">{campaign}</h2>
   <p>Hi {name},</p>
   <p>CJ Shoes is running a promotion with <strong>{discount}% off</strong> on <strong>{product}</strong>, valid until {until}. Visit our shop to get the discounted price.</p>
   <hr style=""border:none;border-top:1px solid #e2e8f0;margin:24px 0"">
-  <p style=""font-size:12px;color:#64748b"">You are receiving this because you agreed to receive promotions from CJ Shoes. You can turn this off anytime in <a href=""{manageUrl}"">your account settings</a>.</p>
+  <p style=""font-size:12px;color:#64748b"">You are receiving this because you agreed to receive promotions from CJ Shoes. <a href=""{unsubscribeUrl}"">Unsubscribe</a>.</p>
+  <p style=""font-size:11px;color:#64748b""><a href=""{manageUrl}"">Manage preferences</a></p>
 </div>";
     }
 }

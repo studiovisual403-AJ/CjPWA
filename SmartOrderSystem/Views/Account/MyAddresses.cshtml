@@ -1,4 +1,5 @@
 @model List<SmartOrderSystem.Models.CustomerAddress>
+@using SmartOrderSystem.Helpers
 @{
     Layout = "~/Views/Shared/_ShopLayout.cshtml";
     ViewData["Title"] = "My Addresses";
@@ -82,6 +83,12 @@
                                             }
                                         </span>
                                     </div>
+                                    @if (!ShippingHelper.IsServiceable(address.province, address.city))
+                                    {
+                                        <div class="text-danger small fw-semibold mt-2">
+                                            Outside the current delivery area. CJ Shoes delivers only within Misamis Oriental, including Cagayan de Oro.
+                                        </div>
+                                    }
                                 </div>
 
                                 <div class="ma-addr-actions">

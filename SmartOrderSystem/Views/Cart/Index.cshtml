@@ -11,6 +11,23 @@
         <div class="alert alert-danger">@TempData["Error"]</div>
     }
 
+    @if (Model.Items.Any())
+    {
+        <div id="cartServiceabilityAlert" class="alert @(Model.HasDeliveryAddress && !Model.DefaultAddressServiceable ? "alert-danger" : "alert-info")" role="alert" @((Model.HasDeliveryAddress && Model.DefaultAddressServiceable) ? "hidden" : "")>
+            <span id="cartServiceabilityMessage">
+                @if (Model.HasDeliveryAddress && !Model.DefaultAddressServiceable)
+                {
+                    @:Sorry, we currently deliver only within Misamis Oriental, including Cagayan de Oro. Please select an eligible delivery address to continue.
+                }
+                else if (!Model.HasDeliveryAddress)
+                {
+                    @:Please add a delivery address to check if delivery is available.
+                }
+            </span>
+            <a asp-controller="Account" asp-action="MyAddresses" class="alert-link ms-1">Manage delivery addresses</a>
+        </div>
+    }
+
     <div class="d-flex justify-content-between align-items-start mb-2">
         <div>
             <h2 class="fw-bold mb-1">Your Cart</h2>
@@ -87,7 +104,20 @@
                     </div>
                     <div class="d-flex justify-content-between small mb-3">
                         <span>Shipping Fee</span>
-                        <span>Calculated at checkout</span>
+                        <span id="cartShippingFee">
+                            @if (!Model.HasDeliveryAddress)
+                            {
+                                @:Select a delivery address
+                            }
+                            else if (!Model.DefaultAddressServiceable)
+                            {
+                                @:Unavailable
+                            }
+                            else
+                            {
+                                @(Model.DefaultShippingFee == 0 ? "FREE" : $"₱{Model.DefaultShippingFee:N2}")
+                            }
+                        </span>
                     </div>
 
                     <hr />
@@ -106,7 +136,11 @@
 
                     <div class="d-flex justify-content-between align-items-end mb-1">
                         <span class="fw-bold fs-5">Total</span>
-                        <span class="cart-total-amount">Calculated at checkout</span>
+                        <span id="cartTotalAmount" class="cart-total-amount">
+                            @(Model.HasDeliveryAddress && Model.DefaultAddressServiceable
+                                ? $"₱{(Model.Subtotal + Model.DefaultShippingFee):N2}"
+                                : "Select an eligible address")
+                        </span>
                     </div>
                     <div class="text-muted small mb-3">Inclusive of VAT</div>
 
@@ -132,5 +166,64 @@
                 form.submit();
             });
         });
+
+        (function () {
+            const alert = document.getElementById('cartServiceabilityAlert');
+            if (!alert) return;
+
+            const message = document.getElementById('cartServiceabilityMessage');
+            const shippingFee = document.getElementById('cartShippingFee');
+            const totalAmount = document.getElementById('cartTotalAmount');
+            const serviceabilityUrl = '@Url.Action("AddressServiceability", "Checkout")';
+            const notServiceableMessage = 'Sorry, we currently deliver only within Misamis Oriental, including Cagayan de Oro. Please select an eligible delivery address to continue.';
+            const cartSubtotal = @Model.Subtotal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            let validationRequest = 0;
+
+            function formatFee(fee) {
+                return Number(fee) === 0
+                    ? 'FREE'
+                    : '₱' + Number(fee).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            async function refreshDefaultAddress() {
+                const request = ++validationRequest;
+                try {
+                    const response = await fetch(serviceabilityUrl, {
+                        method: 'GET',
+                        cache: 'no-store',
+                        headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
+                    });
+                    if (!response.ok) throw new Error('Address verification failed.');
+
+                    const result = await response.json();
+                    if (request !== validationRequest) return;
+                    alert.hidden = result.hasAddress && result.serviceable;
+                    alert.className = 'alert ' + (result.hasAddress ? 'alert-danger' : 'alert-info');
+                    if (!result.hasAddress) {
+                        message.textContent = 'Please add a delivery address to check if delivery is available.';
+                        shippingFee.textContent = 'Select a delivery address';
+                        totalAmount.textContent = 'Select an eligible address';
+                    } else if (!result.serviceable) {
+                        message.textContent = result.message || notServiceableMessage;
+                        shippingFee.textContent = 'Unavailable';
+                        totalAmount.textContent = 'Select an eligible address';
+                    } else {
+                        shippingFee.textContent = formatFee(result.shippingFee);
+                        totalAmount.textContent = '₱' + (cartSubtotal + Number(result.shippingFee))
+                            .toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    }
+                } catch {
+                    if (request !== validationRequest) return;
+                    alert.hidden = false;
+                    alert.className = 'alert alert-warning';
+                    message.textContent = 'Unable to verify delivery availability right now. Please try again.';
+                    shippingFee.textContent = 'Unavailable';
+                    totalAmount.textContent = 'Check delivery address';
+                }
+            }
+
+            refreshDefaultAddress();
+            window.addEventListener('pageshow', refreshDefaultAddress);
+        })();
     </script>
 }

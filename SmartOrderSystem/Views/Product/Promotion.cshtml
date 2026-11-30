@@ -174,7 +174,7 @@
                     }
                 </div>
                 <form asp-action="SendPromotion" asp-route-id="@Model.promotion_id" method="post"
-                      onsubmit="return confirm('Send this promotion by email to all opted-in customers? This cannot be undone.');">
+                      onsubmit="if (!confirm('Send this promotion by email to all opted-in customers? This cannot be undone.')) return false; this.querySelector('button[type=submit]').disabled = true; return true;">
                     @Html.AntiForgeryToken()
                     <button type="submit" id="sendPromoBtn" class="promo-btn promo-btn-outline-danger"
                             disabled="@(!canSend)"
