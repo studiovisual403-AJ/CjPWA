@@ -13,7 +13,7 @@
     <div class="form-card">
         <h2 class="form-card-title">Add new product</h2>
 
-        <form asp-action="Create" method="post" enctype="multipart/form-data" novalidate>
+        <form id="createProductForm" asp-action="Create" method="post" enctype="multipart/form-data" novalidate>
             @Html.AntiForgeryToken()
             <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
 
@@ -118,6 +118,13 @@
                 <div class="form-side-panel">
                     <label class="fw-bold form-side-panel-title">Initial Stock per Size</label>
 
+                    <!-- Server-side error (from ValidateInitialStock) -->
+                    <span asp-validation-for="SizesWithStocks" class="field-error" id="stockServerError"></span>
+                    <!-- Client-side error (shown before submitting) -->
+                    <span id="stockClientError" class="field-error" style="display:none;">
+                        Initial stock cannot be zero. Enter a quantity for at least one size.
+                    </span>
+
                     <div class="form-size-grid">
                         @for (int size = 36; size <= 45; size++)
                         {
@@ -125,8 +132,8 @@
                                 <span>@size</span>
                                 <input type="number"
                                        name="SizesWithStocks[@size]"
-                                       class="form-input"
-                                       value="0"
+                                       class="form-input stock-input"
+                                       value="@(Model?.SizesWithStocks != null && Model.SizesWithStocks.ContainsKey(size) ? Model.SizesWithStocks[size] : 0)"
                                        min="0" />
                             </div>
                         }
@@ -151,4 +158,35 @@
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     <script src="~/js/product-form.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            var form = document.getElementById('createProductForm');
+            var clientError = document.getElementById('stockClientError');
+            var serverError = document.getElementById('stockServerError');
+            var inputs = form.querySelectorAll('.stock-input');
+
+            function totalStock() {
+                var total = 0;
+                inputs.forEach(function (i) { total += parseInt(i.value, 10) || 0; });
+                return total;
+            }
+
+            form.addEventListener('submit', function (e) {
+                if (totalStock() <= 0) {
+                    e.preventDefault();
+                    clientError.style.display = 'block';
+                    if (serverError) serverError.style.display = 'none';
+                    clientError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    clientError.style.display = 'none';
+                }
+            });
+
+            inputs.forEach(function (i) {
+                i.addEventListener('input', function () {
+                    if (totalStock() > 0) clientError.style.display = 'none';
+                });
+            });
+        })();
+    </script>
 }

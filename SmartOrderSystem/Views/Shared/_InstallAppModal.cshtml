@@ -1,0 +1,75 @@
+<div class="modal fade" id="installAppModal" tabindex="-1" aria-labelledby="installAppModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="installAppModalLabel">Install App</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="installAppAlreadyInstalled" class="mb-0" hidden>The app is already installed on this device.</p>
+                <div id="installAppInstructions">
+                    <div id="installAppAndroid" hidden>
+                        <p class="mb-0">In Android Chrome, tap the menu (⋮) &gt; Install app / Add to Home screen &gt; Install.</p>
+                    </div>
+                    <div id="installAppIos" hidden>
+                        <p class="mb-0">On iPhone or iPad, open this page in Safari (not Chrome or an in-app browser), tap Share &gt; Add to Home Screen &gt; Add.</p>
+                    </div>
+                    <div id="installAppDesktop" hidden>
+                        <p class="mb-0">In desktop Chrome or Edge, click the install icon in the address bar &gt; Install.</p>
+                    </div>
+                </div>
+                <button type="button" id="installAppNow" class="btn btn-primary mt-3 d-none">Install now</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (() => {
+        const alreadyInstalled = document.getElementById("installAppAlreadyInstalled");
+        const instructions = document.getElementById("installAppInstructions");
+        const installButton = document.getElementById("installAppNow");
+        const deviceBlocks = {
+            android: document.getElementById("installAppAndroid"),
+            ios: document.getElementById("installAppIos"),
+            desktop: document.getElementById("installAppDesktop")
+        };
+        const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+            (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const device = isIos ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "desktop";
+        const isStandalone = window.matchMedia("(display-mode: standalone)").matches ||
+            navigator.standalone === true;
+        let deferredPrompt = null;
+
+        if (isStandalone) {
+            alreadyInstalled.hidden = false;
+            instructions.hidden = true;
+        } else {
+            deviceBlocks[device].hidden = false;
+        }
+
+        window.addEventListener("beforeinstallprompt", event => {
+            event.preventDefault();
+            deferredPrompt = event;
+            if (!isStandalone) installButton.classList.remove("d-none");
+        });
+
+        installButton.addEventListener("click", async () => {
+            if (!deferredPrompt) return;
+            const promptEvent = deferredPrompt;
+            deferredPrompt = null;
+            installButton.disabled = true;
+            await promptEvent.prompt();
+            await promptEvent.userChoice;
+            installButton.classList.add("d-none");
+            installButton.disabled = false;
+        });
+
+        window.addEventListener("appinstalled", () => {
+            deferredPrompt = null;
+            installButton.classList.add("d-none");
+            instructions.hidden = true;
+            alreadyInstalled.hidden = false;
+        });
+    })();
+</script>

@@ -1528,6 +1528,20 @@ a.shop-logo, a.shop-logo:hover {
     border-color: #dee2e6;
     cursor: not-allowed;
 }
+.od-return {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    background: transparent;
+    color: #0d6efd;
+    border: 1px solid #0d6efd;
+    border-radius: .5rem;
+    padding: .45rem .75rem;
+    font-size: .875rem;
+    cursor: pointer;
+}
+.od-return:hover { background: #edf4ff; }
 
 .od-modal {
     border: 0;
@@ -1537,6 +1551,18 @@ a.shop-logo, a.shop-logo:hover {
 }
 .od-modal::backdrop { background: rgba(0, 0, 0, .45); }
 .od-modal form { padding: 1.25rem; }
+.od-return-dialog {
+    width: min(720px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+}
+.od-return-policy {
+    max-height: 220px;
+    overflow-y: auto;
+    padding: .75rem;
+    border: 1px solid #dee2e6;
+    border-radius: .5rem;
+}
 
 @media (max-width: 575.98px) {
     .od-step-label { font-size: .7rem; }

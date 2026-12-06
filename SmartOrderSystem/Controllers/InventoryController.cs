@@ -31,16 +31,28 @@ namespace SmartOrderSystem.Controllers
         }
 
         // 1. DISPLAY THE LIVE DYNAMIC INVENTORY WITH PAGINATION
-        public async Task<IActionResult> Index(int page = 1)
+        public async Task<IActionResult> Index(int page = 1, string? search = null, string? stockFilter = null)
         {
             page = Math.Max(1, page);
             int pageSize = 10;
-            int totalRecords = await _context.ShoeCatalogs.CountAsync();
+            var catalogQuery = _context.ShoeCatalogs.AsQueryable();
+            var normalizedSearch = search?.Trim();
+            if (!string.IsNullOrWhiteSpace(normalizedSearch))
+                catalogQuery = catalogQuery.Where(item => item.brand.Contains(normalizedSearch) || item.model_name.Contains(normalizedSearch));
+
+            if (stockFilter == "Low")
+                catalogQuery = catalogQuery.Where(item => _context.ShoeInventories.Any(stock =>
+                    stock.shoe_id == item.shoe_id && stock.quantity_in_stock > 0 && stock.quantity_in_stock <= 5));
+            else if (stockFilter == "Out")
+                catalogQuery = catalogQuery.Where(item => _context.ShoeInventories.Any(stock =>
+                    stock.shoe_id == item.shoe_id && stock.quantity_in_stock == 0));
+
+            int totalRecords = await catalogQuery.CountAsync();
             int totalPages = Math.Max(1, (int)Math.Ceiling((double)totalRecords / pageSize));
             page = Math.Min(page, totalPages);
 
             // DATABASE PAGINATION
-            var paginatedCatalog = await _context.ShoeCatalogs
+            var paginatedCatalog = await catalogQuery
                 .OrderBy(c => c.shoe_id)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
@@ -94,6 +106,10 @@ namespace SmartOrderSystem.Controllers
                 TotalPages = totalPages
             };
 
+            ViewBag.Search = normalizedSearch ?? string.Empty;
+            ViewBag.StockFilter = stockFilter ?? string.Empty;
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return PartialView("_InventoryResults", viewModel);
             return View(viewModel);
         }
 
@@ -103,27 +119,20 @@ namespace SmartOrderSystem.Controllers
         public async Task<IActionResult> Restock(string Sku, decimal Size, int Quantity)
         {
             if (string.IsNullOrWhiteSpace(Sku) || Quantity <= 0 || Size < 36 || Size > 45 || Size != decimal.Truncate(Size))
-            {
-                TempData["Error"] = "Please enter a valid quantity.";
-                return RedirectToAction("Index");
-            }
+                return RestockError("Please enter a valid quantity.");
 
             if (!Sku.StartsWith("SHOE-", StringComparison.OrdinalIgnoreCase) || !int.TryParse(Sku[5..], out int targetShoeId))
-            {
-                TempData["Error"] = "The product SKU format is invalid.";
-                return RedirectToAction("Index");
-            }
+                return RestockError("The product SKU format is invalid.");
 
             decimal sizeDecimal = Size;
 
             if (!await _context.ShoeCatalogs.AnyAsync(s => s.shoe_id == targetShoeId))
-            {
-                TempData["Error"] = "The selected product does not exist.";
-                return RedirectToAction("Index");
-            }
+                return RestockError("The selected product does not exist.");
 
             await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
             ShoeInventory? newInventoryRecord = null;
+            var restockSucceeded = false;
+            string? restockError = null;
 
             try
             {
@@ -132,10 +141,7 @@ namespace SmartOrderSystem.Controllers
                 if (inventoryRecord != null)
                 {
                     if (inventoryRecord.quantity_in_stock > int.MaxValue - Quantity)
-                    {
-                        TempData["Error"] = "The resulting stock quantity is too large.";
-                        return RedirectToAction("Index");
-                    }
+                        return RestockError("The resulting stock quantity is too large.");
                     inventoryRecord.quantity_in_stock += Quantity;
                 }
                 else
@@ -151,7 +157,8 @@ namespace SmartOrderSystem.Controllers
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-                TempData["Success"] = "Stock updated successfully.";
+                restockSucceeded = true;
+                if (!IsAjaxRequest()) TempData["Success"] = "Stock updated successfully.";
             }
             catch (DbUpdateException ex) when (
                 newInventoryRecord != null &&
@@ -165,29 +172,63 @@ namespace SmartOrderSystem.Controllers
                 if (inventoryRecord == null)
                 {
                     await retryTransaction.RollbackAsync();
-                    TempData["Error"] = "Another update was in progress for this item. Please try again.";
-                    return RedirectToAction("Index");
+                    return RestockError("Another update was in progress for this item. Please try again.");
                 }
 
                 if (inventoryRecord.quantity_in_stock > int.MaxValue - Quantity)
                 {
                     await retryTransaction.RollbackAsync();
-                    TempData["Error"] = "The resulting stock quantity is too large.";
-                    return RedirectToAction("Index");
+                    return RestockError("The resulting stock quantity is too large.");
                 }
 
                 inventoryRecord.quantity_in_stock += Quantity;
                 await _context.SaveChangesAsync();
                 await retryTransaction.CommitAsync();
-                TempData["Success"] = "Stock updated successfully.";
+                restockSucceeded = true;
+                if (!IsAjaxRequest()) TempData["Success"] = "Stock updated successfully.";
             }
             catch (DbUpdateException)
             {
                 await transaction.RollbackAsync();
-                TempData["Error"] = "Another update was in progress for this item. Please try again.";
+                restockError = "Another update was in progress for this item. Please try again.";
             }
 
+            if (IsAjaxRequest())
+            {
+                if (!restockSucceeded)
+                    return RestockError(restockError ?? "Stock could not be updated. Please try again.");
+
+                var updatedInventory = await _context.ShoeInventories
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(item => item.shoe_id == targetShoeId && item.size == sizeDecimal);
+                return Json(new
+                {
+                    success = true,
+                    message = "Stock updated successfully.",
+                    shoeId = targetShoeId,
+                    sku = Sku,
+                    size = sizeDecimal,
+                    quantity = updatedInventory?.quantity_in_stock ?? 0,
+                    totalItems = await _context.ShoeInventories.SumAsync(item => item.quantity_in_stock),
+                    lowStockCount = await _context.ShoeInventories.CountAsync(item => item.quantity_in_stock > 0 && item.quantity_in_stock <= 5),
+                    outOfStockCount = await _context.ShoeInventories.CountAsync(item => item.quantity_in_stock == 0)
+                });
+            }
+            if (!restockSucceeded)
+                TempData["Error"] = restockError ?? "Stock could not be updated. Please try again.";
             return RedirectToAction("Index");
+        }
+
+        private bool IsAjaxRequest()
+            => string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
+        private IActionResult RestockError(string message)
+        {
+            if (IsAjaxRequest())
+                return BadRequest(new { success = false, message });
+
+            TempData["Error"] = message;
+            return RedirectToAction(nameof(Index));
         }
 
         public async Task<IActionResult> ReorderPoints(string? status, string? q, int page = 1)

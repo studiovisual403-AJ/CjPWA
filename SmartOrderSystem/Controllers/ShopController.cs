@@ -85,9 +85,11 @@ namespace SmartOrderSystem.Controllers
         }
 
         // 2. Products Catalog Page
-        public async Task<IActionResult> Products(string? category, string? searchString, string? sort, int page = 1)
+        public async Task<IActionResult> Products(string? category, string? searchString, string? sort, int page = 1, int pageSize = 8)
         {
-            const int pageSize = 8;
+            if (pageSize != 8 && pageSize != 12 && pageSize != 24 && pageSize != 48)
+                pageSize = 8;
+            page = Math.Max(1, page);
 
             var query = _context.ShoeCatalogs
                 .Where(s => s.status == "Active")
@@ -150,6 +152,9 @@ namespace SmartOrderSystem.Controllers
                 TotalItems = totalItems,
                 PageSize = pageSize
             };
+
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return PartialView("_ProductResults", vm);
 
             return View(vm);
         }
@@ -253,5 +258,7 @@ namespace SmartOrderSystem.Controllers
         public IActionResult About() => View();
 
         public IActionResult Contact() => View();
+
+        public IActionResult ReturnPolicy() => View();
     }
 }

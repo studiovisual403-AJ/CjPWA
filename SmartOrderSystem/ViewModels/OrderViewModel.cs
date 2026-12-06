@@ -65,6 +65,12 @@ namespace SmartOrderSystem.ViewModels
         public string? Courier { get; set; }
         public string? TrackingNumber { get; set; }
         public string? CancellationReason { get; set; }
+        public string? ReturnStatus { get; set; }
+        public string? ReturnReason { get; set; }
+        public string? ReturnResolution { get; set; }
+        public string? ReturnAdminResponse { get; set; }
+        public bool CanRequestReturn { get; set; }
+        public DateTime DeliveredAt { get; set; }
 
         public decimal TotalAmount { get; set; }
         public decimal ShippingFee { get; set; }

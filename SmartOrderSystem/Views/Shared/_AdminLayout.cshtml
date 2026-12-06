@@ -26,6 +26,7 @@
     @RenderSection("Styles", required: false)
 </head>
 <body>
+@await Html.PartialAsync("_UiOverlays")
 
 <div class="admin-wrap">
 
@@ -145,6 +146,7 @@
 
 <script src="~/js/admin-sidebar.js" asp-append-version="true"></script>
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/ui-helpers.js" asp-append-version="true"></script>
 <script src="~/js/admin-notification-bell.js" asp-append-version="true"></script>
 @RenderSection("Scripts", required: false)
 

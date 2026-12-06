@@ -155,18 +155,28 @@ namespace SmartOrderSystem.Controllers
             var customerId = GetCurrentCustomerId();
             if (customerId == null) return RedirectToAction("Login", "Account");
 
-            var item = await _context.CartItems.FirstOrDefaultAsync(c => c.CartItemId == cartItemId && c.CustomerId == customerId);
+            var item = await _context.CartItems
+                .Include(c => c.Shoe)
+                    .ThenInclude(s => s.Promotions)
+                .FirstOrDefaultAsync(c => c.CartItemId == cartItemId && c.CustomerId == customerId);
             if (item == null) return NotFound();
 
             if (quantity <= 0)
             {
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    return Json(new { success = false, message = "Quantity must be at least 1." });
                 TempData["Error"] = "Quantity must be at least 1.";
                 return RedirectToAction("Index");
             }
 
             var requestedQuantity = quantity;
             if (!decimal.TryParse(item.Size, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out var size)) return RedirectToAction("Index");
+                    System.Globalization.CultureInfo.InvariantCulture, out var size))
+            {
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    return Json(new { success = false, message = "The selected cart item has an invalid size." });
+                return RedirectToAction("Index");
+            }
 
             var available = await _context.ShoeInventories
                 .Where(i => i.shoe_id == item.ShoeId && i.size == size)
@@ -174,12 +184,22 @@ namespace SmartOrderSystem.Controllers
                 .FirstOrDefaultAsync() ?? 0;
             if (requestedQuantity > available)
             {
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    return Json(new { success = false, message = $"Only {available} item(s) are available for this size.", availableStock = available });
                 TempData["Error"] = $"Only {available} item(s) are available for this size.";
                 return RedirectToAction("Index");
             }
 
             item.Quantity = requestedQuantity;
             await _context.SaveChangesAsync();
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+            {
+                return await CartUpdateResultAsync(
+                    customerId.Value,
+                    item.Quantity,
+                    available,
+                    PromotionHelper.GetEffectivePrice(item.Shoe) * item.Quantity);
+            }
             return RedirectToAction("Index");
         }
 
@@ -196,6 +216,8 @@ namespace SmartOrderSystem.Controllers
                 _context.CartItems.Remove(item);
                 await _context.SaveChangesAsync();
             }
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return await CartUpdateResultAsync(customerId.Value);
             return RedirectToAction("Index");
         }
 
@@ -210,6 +232,46 @@ namespace SmartOrderSystem.Controllers
             _context.CartItems.RemoveRange(items);
             await _context.SaveChangesAsync();
             return RedirectToAction("Index");
+        }
+
+        private async Task<IActionResult> CartUpdateResultAsync(
+            int customerId,
+            int quantity = 0,
+            int availableStock = 0,
+            decimal lineTotal = 0)
+        {
+            var items = await _context.CartItems
+                .Include(c => c.Shoe)
+                    .ThenInclude(s => s.Promotions)
+                .Where(c => c.CustomerId == customerId)
+                .ToListAsync();
+            var subtotal = items.Sum(c => PromotionHelper.GetEffectivePrice(c.Shoe) * c.Quantity);
+            var itemCount = items.Sum(c => c.Quantity);
+            var address = await _context.CustomerAddresses
+                .Where(a => a.customer_id == customerId)
+                .OrderByDescending(a => a.is_default)
+                .ThenByDescending(a => a.updated_at)
+                .FirstOrDefaultAsync();
+            var hasAddress = address != null;
+            var serviceable = address != null && ShippingHelper.IsServiceable(address.province, address.city);
+            decimal? shippingFee = serviceable
+                ? ShippingHelper.CalculateShipping(new ShippingDestination(address!.province, address.city, address.barangay))
+                : null;
+
+            return Json(new
+            {
+                success = true,
+                quantity,
+                availableStock,
+                lineTotal,
+                subtotal,
+                itemCount,
+                cartCount = itemCount,
+                hasAddress,
+                serviceable,
+                shippingFee,
+                total = serviceable ? subtotal + shippingFee : (decimal?)null
+            });
         }
     }
 }

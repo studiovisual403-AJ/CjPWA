@@ -191,10 +191,12 @@
             let checkedServiceability = null;
             let validationRequest = 0;
 
-            function setStatus(message, isServiceable) {
+            function setStatus(message, state) {
                 status.hidden = false;
                 status.textContent = message;
-                status.className = 'alert py-2 small ' + (isServiceable ? 'alert-success' : 'alert-danger');
+                status.className = 'alert py-2 small alert-' + state;
+                status.setAttribute('role', state === 'danger' ? 'alert' : 'status');
+                status.setAttribute('aria-live', state === 'danger' ? 'assertive' : 'polite');
             }
 
             function formatFee(fee) {
@@ -226,15 +228,14 @@
                 checkedServiceability = null;
                 useAddressButton.disabled = true;
                 if (continueButton) continueButton.disabled = true;
-                setStatus('Checking this delivery address...', false);
+                setStatus('Checking this delivery address...', 'info');
 
                 try {
-                    const response = await fetch(serviceabilityUrl + '?addressId=' + encodeURIComponent(addressId), {
+                    const response = await uiFetch(serviceabilityUrl + '?addressId=' + encodeURIComponent(addressId), {
                         method: 'GET',
                         cache: 'no-store',
                         headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
                     });
-                    if (!response.ok) throw new Error('Address verification failed.');
 
                     const result = await response.json();
                     if (request !== validationRequest || checkedAddressId !== addressId) return;
@@ -243,16 +244,18 @@
                     updateSummary(result);
                     setStatus(result.serviceable
                         ? 'This address is serviceable. Shipping fee: ' + formatFee(result.shippingFee) + '.'
-                        : (result.message || notServiceableMessage), result.serviceable);
+                        : (result.message || notServiceableMessage), result.serviceable ? 'success' : 'danger');
                     useAddressButton.disabled = !result.serviceable;
                     if (continueButton) {
                         continueButton.disabled = !result.serviceable ||
                             selectedAddressInput.value !== addressId;
                     }
-                } catch {
+                } catch (error) {
                     if (request !== validationRequest || checkedAddressId !== addressId) return;
                     updateSummary({ serviceable: false });
-                    setStatus('Unable to verify this address right now. Please try again.', false);
+                    setStatus(error.message
+                        ? 'Unable to verify this address: ' + error.message
+                        : 'Unable to verify this address right now. Please try again.', 'danger');
                     useAddressButton.disabled = true;
                     if (continueButton) continueButton.disabled = true;
                 }
@@ -272,7 +275,19 @@
                 const selected = document.querySelector('input[name="addressOption"]:checked');
                 if (!selected || checkedAddressId !== selected.value || checkedServiceability !== true) return;
                 selectedAddressInput.value = selected.value;
-                document.getElementById('deliveryForm').submit();
+                document.getElementById('deliveryForm').requestSubmit();
+            });
+
+            const deliveryForm = document.getElementById('deliveryForm');
+            deliveryForm.addEventListener('submit', function (event) {
+                if (!selectedAddressInput.value ||
+                    checkedAddressId !== selectedAddressInput.value ||
+                    checkedServiceability !== true) {
+                    event.preventDefault();
+                    setStatus('Select and verify a serviceable delivery address before continuing.', 'danger');
+                    return;
+                }
+                setLoading(continueButton, true);
             });
 
             const initialSelection = document.querySelector('input[name="addressOption"]:checked');

@@ -69,7 +69,8 @@
             <h4>Uploaded Images (<span id="miImageCount">@(Model.Images?.Count() ?? 0)</span>)</h4>
         </div>
 
-        <div class="mi-image-grid-container" id="miImageList" data-shoe-id="@Model.shoe_id">
+        <div class="mi-image-grid-container" id="miImageList" data-shoe-id="@Model.shoe_id"
+             data-gallery-url="@Url.Action("ManageImages", new { id = Model.shoe_id })">
             @if (Model.Images != null && Model.Images.Any())
             {
                 int index = 1;
@@ -213,17 +214,6 @@
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
     <script src="~/js/product-image-upload.js" asp-append-version="true"></script>
-
-    <script>
-        function miOpenUploadModal() {
-            const modal = document.getElementById('miUploadModal');
-            if (modal) modal.style.display = 'flex';
-        }
-        function miCloseUploadModal() {
-            const modal = document.getElementById('miUploadModal');
-            if (modal) modal.style.display = 'none';
-        }
-    </script>
 
     <style>
         .mi-container { background-color: #f8f9fa; min-height: 100vh; font-family: inherit; }

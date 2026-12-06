@@ -44,9 +44,10 @@
         }
 
         <div class="ep-content-grid">
-            <form asp-controller="Account" asp-action="EditProfile" method="post" class="ep-form-card">
+            <form asp-controller="Account" asp-action="EditProfile" method="post" class="ep-form-card" data-ajax-form="true">
                 <h2>Personal Information</h2>
                 <p class="ep-form-sub">Ensure your information is up to date.</p>
+                <div class="alert alert-danger" role="alert" data-ajax-validation-summary hidden></div>
 
                 <input type="hidden" asp-for="CustomerId" />
 
@@ -100,4 +101,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/account-forms.js" asp-append-version="true"></script>
 }

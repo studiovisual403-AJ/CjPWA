@@ -149,18 +149,20 @@
                 @if (Model.Status == "Approved")
                 {
                     <a href="/Reservation/Checkout/@Model.ReservationId" class="btn btn-shop-primary w-100 mb-2">Proceed to Order</a>
-                    <form asp-action="Cancel" asp-route-id="@Model.ReservationId" method="post">
+                    <form asp-action="Cancel" asp-route-id="@Model.ReservationId" method="post"
+                          data-ui-confirm="Cancel this reservation?">
                         @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-shop-outline w-100" onclick="return confirm('Cancel this reservation?')">
+                        <button type="submit" class="btn btn-shop-outline w-100">
                             <i class="ti ti-trash"></i> Cancel Reservation
                         </button>
                     </form>
                 }
                 else if (Model.Status == "Pending")
                 {
-                    <form asp-action="Cancel" asp-route-id="@Model.ReservationId" method="post">
+                    <form asp-action="Cancel" asp-route-id="@Model.ReservationId" method="post"
+                          data-ui-confirm="Cancel this reservation?">
                         @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-shop-outline w-100" onclick="return confirm('Cancel this reservation?')">
+                        <button type="submit" class="btn btn-shop-outline w-100">
                             <i class="ti ti-trash"></i> Cancel Reservation
                         </button>
                     </form>

@@ -53,6 +53,7 @@ namespace SmartOrderSystem.Controllers
         {
             if (!ModelState.IsValid)
             {
+                if (IsAjaxRequest()) return AjaxValidationResult();
                 ViewBag.Title = "Customer Login";
                 ViewBag.ShowRegister = true;
                 ViewBag.ControllerName = "Account";
@@ -78,7 +79,15 @@ namespace SmartOrderSystem.Controllers
             {
                 HttpContext.Session.SetString("CustomerUser", customer.email);
                 HttpContext.Session.SetString("UserType", "Customer");
+                if (IsAjaxRequest())
+                    return Json(new { success = true, redirectUrl = Url.Action("Index", "Shop") });
                 return RedirectToAction("Index", "Shop");
+            }
+
+            if (IsAjaxRequest())
+            {
+                ModelState.AddModelError(string.Empty, "The email or password is invalid.");
+                return AjaxValidationResult("The email or password is invalid.");
             }
 
             ViewBag.Error = "The email or password is invalid.";
@@ -300,11 +309,16 @@ namespace SmartOrderSystem.Controllers
             FullName = FullName?.Trim() ?? string.Empty;
             Email = Email?.Trim() ?? string.Empty;
             ContactNumber = ContactNumber?.Trim() ?? string.Empty;
-            Password ??= string.Empty;
+            Password = Password?.Trim() ?? string.Empty;
 
             if (FullName.Length < 2 || FullName.Length > 100)
             {
                 ModelState.AddModelError(string.Empty, "Full name must be between 2 and 100 characters.");
+            }
+            else if (!FullName.Contains(' ') ||
+            !System.Text.RegularExpressions.Regex.IsMatch(FullName, @"^[\p{L}][\p{L} .'\-]*$"))
+            {
+                ModelState.AddModelError(string.Empty, "Enter your first and last name using letters only.");
             }
 
             if (!new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(Email))
@@ -312,9 +326,9 @@ namespace SmartOrderSystem.Controllers
                 ModelState.AddModelError(string.Empty, "Enter a valid email address.");
             }
 
-            if (!System.Text.RegularExpressions.Regex.IsMatch(ContactNumber, @"^[0-9+()\-\s]{7,20}$"))
+            if (!System.Text.RegularExpressions.Regex.IsMatch(ContactNumber, @"^\+639[0-9]{9}$"))
             {
-                ModelState.AddModelError(string.Empty, "Enter a valid contact number.");
+                ModelState.AddModelError(string.Empty, "Enter a valid PH mobile number (+63 followed by 10 digits).");
             }
 
             if (Password.Length < 8 || !Password.Any(char.IsUpper) || !Password.Any(char.IsLower) || !Password.Any(char.IsDigit))
@@ -324,12 +338,14 @@ namespace SmartOrderSystem.Controllers
 
             if (!ModelState.IsValid)
             {
+                if (IsAjaxRequest()) return AjaxValidationResult();
                 return ReturnToRegister(FullName, Email, ContactNumber, ReceivePromotions);
             }
 
             if (_context.Customers.Any(c => c.email.Trim().ToLower() == Email.ToLower()))
             {
                 ModelState.AddModelError(string.Empty, "Email is already registered.");
+                if (IsAjaxRequest()) return AjaxValidationResult("Email is already registered.");
                 return ReturnToRegister(FullName, Email, ContactNumber, ReceivePromotions);
             }
 
@@ -344,6 +360,9 @@ namespace SmartOrderSystem.Controllers
             };
 
             HttpContext.Session.SetString(PendingRegistrationKey, JsonSerializer.Serialize(pending));
+
+            if (IsAjaxRequest())
+                return Json(new { success = true, redirectUrl = Url.Action(nameof(SetupSecurityQuestions)) });
 
             return RedirectToAction(nameof(SetupSecurityQuestions));
         }
@@ -385,6 +404,7 @@ namespace SmartOrderSystem.Controllers
 
             if (!ModelState.IsValid)
             {
+                if (IsAjaxRequest()) return AjaxValidationResult();
                 return View(model);
             }
 
@@ -429,11 +449,14 @@ namespace SmartOrderSystem.Controllers
             {
                 tx.Rollback();
                 ModelState.AddModelError(string.Empty, "Could not create your account. Please try again.");
+                if (IsAjaxRequest()) return AjaxValidationResult("Could not create your account. Please try again.");
                 return View(model);
             }
 
             HttpContext.Session.Remove(PendingRegistrationKey);
             TempData["Success"] = "Account successfully created! You can now log in.";
+            if (IsAjaxRequest())
+                return Json(new { success = true, redirectUrl = Url.Action("Login") });
             return RedirectToAction("Login");
         }
 
@@ -586,6 +609,8 @@ namespace SmartOrderSystem.Controllers
 
             if (!ModelState.IsValid)
             {
+                if (IsAjaxRequest())
+                    return BadRequest(new { message = "Please fill in all required address fields." });
                 TempData["Error"] = "Please fill in all required address fields.";
                 if (Url.IsLocalUrl(form.ReturnUrl))
                 {
@@ -616,7 +641,7 @@ namespace SmartOrderSystem.Controllers
                 existing.updated_at = PhTime.Now;
 
                 _context.SaveChanges();
-                TempData["Success"] = "Address updated successfully!";
+                if (!IsAjaxRequest()) TempData["Success"] = "Address updated successfully!";
                 if (Url.IsLocalUrl(form.ReturnUrl))
                 {
                     UpdateCheckoutAddressState(existing);
@@ -645,7 +670,7 @@ namespace SmartOrderSystem.Controllers
 
                 _context.CustomerAddresses.Add(address);
                 _context.SaveChanges();
-                TempData["Success"] = "Address added successfully!";
+                if (!IsAjaxRequest()) TempData["Success"] = "Address added successfully!";
                 if (Url.IsLocalUrl(form.ReturnUrl))
                 {
                     UpdateCheckoutAddressState(address);
@@ -656,6 +681,9 @@ namespace SmartOrderSystem.Controllers
             {
                 return Redirect(form.ReturnUrl);
             }
+
+            if (IsAjaxRequest())
+                return AddressListPartial(customer.customer_id);
 
             return RedirectToAction("MyAddresses");
         }
@@ -694,6 +722,8 @@ namespace SmartOrderSystem.Controllers
             }
             catch (DbUpdateException)
             {
+                if (IsAjaxRequest())
+                    return BadRequest(new { message = "This address can't be deleted because it's linked to an existing order." });
                 TempData["Error"] = "This address can't be deleted because it's linked to an existing order.";
                 return RedirectToAction("MyAddresses");
             }
@@ -712,7 +742,9 @@ namespace SmartOrderSystem.Controllers
                 }
             }
 
-            TempData["Success"] = "Address deleted successfully!";
+            if (!IsAjaxRequest()) TempData["Success"] = "Address deleted successfully!";
+            if (IsAjaxRequest())
+                return AddressListPartial(customer.customer_id);
             return RedirectToAction("MyAddresses");
         }
 
@@ -749,7 +781,9 @@ namespace SmartOrderSystem.Controllers
             }
 
             _context.SaveChanges();
-            TempData["Success"] = "Default address updated!";
+            if (!IsAjaxRequest()) TempData["Success"] = "Default address updated!";
+            if (IsAjaxRequest())
+                return AddressListPartial(customer.customer_id);
             return RedirectToAction("MyAddresses");
         }
 
@@ -816,6 +850,7 @@ namespace SmartOrderSystem.Controllers
 
             if (!ModelState.IsValid)
             {
+                if (IsAjaxRequest()) return AjaxValidationResult();
                 return View(model);
             }
 
@@ -829,6 +864,7 @@ namespace SmartOrderSystem.Controllers
                 && _context.Customers.Any(c => c.email == model.Email))
             {
                 ModelState.AddModelError(nameof(model.Email), "Email is already in use by another account.");
+                if (IsAjaxRequest()) return AjaxValidationResult("Email is already in use by another account.");
                 return View(model);
             }
 
@@ -854,6 +890,8 @@ namespace SmartOrderSystem.Controllers
             HttpContext.Session.SetString("CustomerUser", customer.email);
 
             TempData["Success"] = "Profile updated successfully!";
+            if (IsAjaxRequest())
+                return Json(new { success = true, redirectUrl = Url.Action("MyAccount") });
             return RedirectToAction("MyAccount");
         }
 
@@ -884,6 +922,7 @@ namespace SmartOrderSystem.Controllers
 
             if (!ModelState.IsValid)
             {
+                if (IsAjaxRequest()) return AjaxValidationResult();
                 return View(model);
             }
 
@@ -907,6 +946,7 @@ namespace SmartOrderSystem.Controllers
             if (!currentPasswordValid)
             {
                 ModelState.AddModelError(nameof(model.CurrentPassword), "Current password is incorrect.");
+                if (IsAjaxRequest()) return AjaxValidationResult("Current password is incorrect.");
                 return View(model);
             }
 
@@ -915,12 +955,48 @@ namespace SmartOrderSystem.Controllers
 
             HttpContext.Session.Clear();
             TempData["Success"] = "Password changed successfully! Please log in again.";
+            if (IsAjaxRequest())
+                return Json(new { success = true, redirectUrl = Url.Action("Login") });
             return RedirectToAction("Login");
         }
 
         // ============================
         // PRIVATE HELPERS
         // ============================
+        private bool IsAjaxRequest()
+            => string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
+        private JsonResult AjaxValidationResult(string? message = null)
+        {
+            var errors = ModelState
+                .Where(entry => entry.Value?.Errors.Count > 0)
+                .ToDictionary(
+                    entry => entry.Key,
+                    entry => entry.Value!.Errors
+                        .Select(error => string.IsNullOrWhiteSpace(error.ErrorMessage)
+                            ? "The submitted value is invalid."
+                            : error.ErrorMessage)
+                        .ToArray());
+
+            return Json(new
+            {
+                success = false,
+                message = message ?? "Please correct the highlighted fields.",
+                errors
+            });
+        }
+
+        private PartialViewResult AddressListPartial(int customerId)
+        {
+            var addresses = _context.CustomerAddresses
+                .Where(a => a.customer_id == customerId)
+                .OrderByDescending(a => a.is_default)
+                .ThenByDescending(a => a.updated_at)
+                .ToList();
+
+            return PartialView("_AddressList", addresses);
+        }
+
         private void UpdateCheckoutAddressState(CustomerAddress address)
         {
             var json = HttpContext.Session.GetString("CheckoutState");

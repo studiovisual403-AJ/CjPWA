@@ -65,7 +65,8 @@ namespace SmartOrderSystem.Controllers
         public async Task<IActionResult> Index(
             string? searchString,
             string? statusFilter,
-            DateTime? reservationDate)
+            DateTime? reservationDate,
+            int page = 1)
         {
             await UpdateExpiredReservations();
 
@@ -96,6 +97,10 @@ namespace SmartOrderSystem.Controllers
                 .OrderByDescending(r => r.reservation_date)
                 .ToListAsync();
 
+            const int pageSize = 10;
+            var totalCount = reservations.Count;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+            page = Math.Clamp(page, 1, totalPages);
             ViewBag.PendingCount = reservations.Count(r => r.status == "Pending");
             ViewBag.ApprovedCount = reservations.Count(r => r.status == "Approved");
             ViewBag.ConvertedCount = reservations.Count(r => r.status == "Converted");
@@ -103,11 +108,14 @@ namespace SmartOrderSystem.Controllers
             ViewBag.CurrentStatus = normalizedStatus;
             ViewBag.CurrentSearch = searchString?.Trim() ?? string.Empty;
             ViewBag.CurrentReservationDate = reservationDate?.ToString("yyyy-MM-dd") ?? string.Empty;
-            ViewBag.PageIndex = 1;
-            ViewBag.TotalPages = 1;
-            ViewBag.TotalCount = reservations.Count;
+            ViewBag.PageIndex = page;
+            ViewBag.TotalPages = totalPages;
+            ViewBag.TotalCount = totalCount;
+            var pageReservations = reservations.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
-            return View(reservations);
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return PartialView("_ReservationResults", pageReservations);
+            return View(pageReservations);
         }
 
         public async Task<IActionResult> Details(int id)
@@ -167,10 +175,10 @@ namespace SmartOrderSystem.Controllers
                                  && (reservation.status == "Pending" || reservation.status == "Approved");
 
                 if (!approving && !cancelling)
-                    return BadRequest("That reservation status update is not allowed.");
+                    return StatusUpdateError("That reservation status update is not allowed.");
 
                 if (approving && reservation.expires_at.HasValue && reservation.expires_at.Value <= PhTime.Now)
-                    return BadRequest("This reservation has expired.");
+                    return StatusUpdateError("This reservation has expired.");
 
                 var lockedInventory = await _context.LockInventoryRowsAsync(new[] { reservation.inventory_id });
                 lockedInventory.TryGetValue(reservation.inventory_id, out var inventory);
@@ -178,13 +186,13 @@ namespace SmartOrderSystem.Controllers
                 if (approving)
                 {
                     if (reservation.quantity <= 0 || inventory == null)
-                        return BadRequest("The reservation has invalid inventory or quantity data.");
+                        return StatusUpdateError("The reservation has invalid inventory or quantity data.");
 
                     var pendingReservationQuantity = await _context.GetPendingReservationQuantityAsync(
                         reservation.inventory_id, PhTime.Now);
                     if (reservation.quantity > inventory.quantity_in_stock ||
                         pendingReservationQuantity > inventory.quantity_in_stock)
-                        return BadRequest($"Insufficient stock. Available: {Math.Max(0, inventory.quantity_in_stock)}, Required: {reservation.quantity}");
+                        return StatusUpdateError($"Insufficient stock. Available: {Math.Max(0, inventory.quantity_in_stock)}, Required: {reservation.quantity}");
 
                     inventory.quantity_in_stock -= reservation.quantity;
                     reservation.status = "Approved";
@@ -205,6 +213,8 @@ namespace SmartOrderSystem.Controllers
             catch (Exception)
             {
                 await transaction.RollbackAsync();
+                if (IsAjaxRequest())
+                    return StatusCode(500, new { success = false, message = "Could not update the reservation right now. Please try again." });
                 TempData["Error"] = "Could not update the reservation right now. Please try again.";
                 return RedirectToAction(nameof(Index));
             }
@@ -227,9 +237,27 @@ namespace SmartOrderSystem.Controllers
                 }
             }
 
+            if (IsAjaxRequest())
+                return Json(new
+                {
+                    success = true,
+                    message = "Reservation status updated successfully.",
+                    reservationId = id,
+                    newStatus = approving ? "Approved" : "Cancelled"
+                });
+
             TempData["Success"] = "Reservation status updated successfully.";
             return RedirectToAction(nameof(Index));
         }
+
+        private bool IsAjaxRequest()
+            => string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
+        private IActionResult StatusUpdateError(string message)
+            => IsAjaxRequest()
+                ? BadRequest(new { success = false, message })
+                : BadRequest(message);
+
         private async Task<int?> GetCurrentAdminIdAsync()
         {
             var email = HttpContext.Session.GetString("AdminUser");

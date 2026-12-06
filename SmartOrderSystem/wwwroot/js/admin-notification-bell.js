@@ -37,6 +37,7 @@
             setText(empty, {
                 orders: "No pending orders.",
                 reservations: "No pending reservations.",
+                returns: "No pending return requests.",
                 cancellations: "No recent cancellations.",
                 rop: "No low stock alerts."
             }[section]);
@@ -67,7 +68,7 @@
     };
 
     const render = (summary) => {
-        const count = summary.pendingOrderCount + summary.pendingReservationCount + summary.ropAlertCount;
+        const count = summary.pendingOrderCount + summary.pendingReservationCount + summary.pendingReturnCount + summary.ropAlertCount;
         badge.hidden = count === 0;
         setText(badge, count > 99 ? "99+" : String(count));
         setText(attentionCount, `${count} need attention`);
@@ -86,6 +87,7 @@
 
         root.querySelector('[aria-label="Pending orders"] .nb-count').textContent = summary.pendingOrderCount;
         root.querySelector('[aria-label="Pending reservations"] .nb-count').textContent = summary.pendingReservationCount;
+        root.querySelector('[aria-label="Pending returns"] .nb-count').textContent = summary.pendingReturnCount;
         root.querySelector('[aria-label="Recent cancellations"] .nb-count').textContent = summary.cancellationCount;
         root.querySelector('[aria-label="Low stock alerts"] .nb-count').textContent = summary.ropAlertCount;
 
@@ -102,6 +104,13 @@
                 `Reservation #${formatId("RES", item.reservationId)} · ${item.customerName}`,
                 `Qty ${item.quantity} · ${ageText(item.ageHours)}${item.isOverdue ? " · OVERDUE" : ""}`,
                 item.isOverdue
+            ));
+        replaceItems("returns", summary.pendingReturns, item =>
+            makeEntry(
+                detailsUrl(urls.order, item.orderId),
+                `Return · Order #${formatId("ORD", item.orderId)} · ${item.customerName}`,
+                `${item.reason} · ${new Date(item.requestedAt).toLocaleString()}`,
+                false
             ));
         replaceItems("cancellations", summary.recentCancellations, item =>
             makeEntry(

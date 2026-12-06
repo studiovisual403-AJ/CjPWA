@@ -18,7 +18,28 @@
     bool canConfirm = isPending;
     bool canCancel = isPending || isConfirmed || isPreparing;
     bool canNotify = !isPending && !isCancelled;
-    bool canMarkAsPaid = isDelivered;
+    var returnRequest = ViewBag.OrderReturn as SmartOrderSystem.Models.OrderReturn;
+    bool canMarkAsPaid = isDelivered && !(returnRequest != null &&
+        (returnRequest.status == "Requested" ||
+         (returnRequest.status == "Approved" && returnRequest.resolution == "Refund")));
+    bool canReviewReturn = returnRequest != null &&
+        string.Equals(returnRequest.status, "Requested", StringComparison.Ordinal);
+    string? returnBadgeText = returnRequest?.status switch
+    {
+        "Requested" => "Return Requested",
+        "Approved" => string.IsNullOrEmpty(returnRequest?.resolution)
+            ? "Return Approved"
+            : $"Return Approved · {returnRequest.resolution}",
+        "Rejected" => "Return Rejected",
+        _ => null
+    };
+    string? returnStatusBadgeClass = returnRequest?.status switch
+    {
+        "Requested" => "bg-warning text-dark",
+        "Approved" => "bg-success",
+        "Rejected" => "bg-danger",
+        _ => null
+    };
 }
 
 <!-- TOAST CONTAINER + URL CONFIG -->
@@ -27,7 +48,9 @@
      data-confirm-url="@Url.Action("ConfirmOrder", "OrdersManagement")"
      data-cancel-url="@Url.Action("CancelOrder", "OrdersManagement")"
      data-paid-url="@Url.Action("MarkAsPaid", "OrdersManagement")"
-     data-notify-url="@Url.Action("NotifyCustomer", "OrdersManagement")"></div>
+     data-notify-url="@Url.Action("NotifyCustomer", "OrdersManagement")"
+     data-approve-return-url="@Url.Action("ApproveReturn", "OrdersManagement")"
+     data-reject-return-url="@Url.Action("RejectReturn", "OrdersManagement")"></div>
 
 <div class="oa-page-header mb-4">
     <a asp-action="Index" class="btn btn-sm btn-link text-decoration-none text-muted p-0 mb-2 d-inline-flex align-items-center">
@@ -38,7 +61,13 @@
             <h1 class="text-dark fw-bold mb-1">Order #ORD-@Model.order_id.ToString("D4")</h1>
             <p class="text-muted mb-0">Placed on @Model.order_date.ToString("MMM dd, yyyy hh:mm tt")</p>
         </div>
-        <span class="oa-current-status-label">Current Status: <span class="badge oa-status-badge oa-status-@sClass">@Model.status</span></span>
+        <span class="oa-current-status-label">
+            Current Status: <span class="badge oa-status-badge oa-status-@sClass" data-order-status-badge>@Model.status</span>
+            @if (returnBadgeText != null)
+            {
+                <span class="badge oa-status-badge @returnStatusBadgeClass" data-return-status-badge>@returnBadgeText</span>
+            }
+        </span>
     </div>
 </div>
 
@@ -123,15 +152,13 @@
 
                         <div class="small mt-2">
                             <span class="text-muted d-block">Logistics Status:</span>
-                            @if (string.IsNullOrEmpty(Model.courier))
-                            {
-                                <span class="text-warning fw-bold"><i class="ti ti-clock me-1"></i> Awaiting Dispatch / Courier Assignment</span>
-                            }
-                            else
-                            {
-                                <span class="text-success fw-bold"><i class="ti ti-truck me-1"></i> Dispatched via @Model.courier</span>
-                                <small class="text-muted d-block mt-1">Tracking #: <strong class="text-primary">@Model.tracking_number</strong></small>
-                            }
+                            <span id="logisticsStatus" class="@(string.IsNullOrEmpty(Model.courier) ? "text-warning" : "text-success") fw-bold">
+                                <i class="ti @(string.IsNullOrEmpty(Model.courier) ? "ti-clock" : "ti-truck") me-1"></i>
+                                <span id="courierValue">@(string.IsNullOrEmpty(Model.courier) ? "Awaiting Dispatch / Courier Assignment" : $"Dispatched via {Model.courier}")</span>
+                            </span>
+                            <small class="text-muted d-block mt-1" id="trackingLine" hidden="@string.IsNullOrEmpty(Model.tracking_number)">
+                                Tracking #: <strong class="text-primary" id="trackingValue">@Model.tracking_number</strong>
+                            </small>
                         </div>
                     </div>
                 </div>
@@ -196,7 +223,13 @@
             <div class="card-body p-4">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <h5 class="fw-bold text-dark m-0"><i class="ti ti-adjustments text-primary me-2"></i> Order Actions</h5>
-                    <span class="oa-current-status-label">Current Status: <span class="badge oa-status-badge oa-status-@sClass">@Model.status</span></span>
+                    <span class="oa-current-status-label">
+                        Current Status: <span class="badge oa-status-badge oa-status-@sClass" data-order-status-badge>@Model.status</span>
+                        @if (returnBadgeText != null)
+                        {
+                            <span class="badge oa-status-badge @returnStatusBadgeClass" data-return-status-badge>@returnBadgeText</span>
+                        }
+                    </span>
                 </div>
                 <p class="text-muted small mb-3">Take action on this order based on its current status.</p>
 
@@ -204,6 +237,7 @@
                     <!-- Confirm -->
                     <div class="col-md-4 col-12">
                         <button type="button"
+                                id="oaConfirmButton"
                                 class="oa-action-btn oa-confirm w-100 @(canConfirm ? "" : "oa-disabled")"
                                 disabled="@(!canConfirm)"
                                 onclick="confirmOrder(@Model.order_id, this)">
@@ -215,6 +249,7 @@
                     <!-- Cancel -->
                     <div class="col-md-4 col-6">
                         <button type="button"
+                                id="oaCancelButton"
                                 class="oa-action-btn oa-cancel w-100 @(canCancel ? "" : "oa-disabled")"
                                 disabled="@(!canCancel)"
                                 onclick="openCancelModal()">
@@ -226,6 +261,7 @@
                     <!-- Notify -->
                     <div class="col-md-4 col-6">
                         <button type="button"
+                                id="oaNotifyButton"
                                 class="oa-action-btn oa-notify w-100 @(canNotify ? "" : "oa-disabled")"
                                 disabled="@(!canNotify)"
                                 onclick="notifyCustomer(@Model.order_id, this)">
@@ -236,13 +272,14 @@
                     </div>
                 </div>
 
-                @if (isConfirmed || isPreparing || isInTransit)
-                {
+                @{
                     var nextStatus = isConfirmed ? "Preparing" : (isPreparing ? "In Transit" : "Delivered");
-                    <form asp-action="ProcessStatus" method="post" class="row g-2 align-items-end mt-3">
+                }
+                    <form asp-action="ProcessStatus" method="post" class="row g-2 align-items-end mt-3"
+                          id="processStatusForm" hidden="@(!(isConfirmed || isPreparing || isInTransit))">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="orderId" value="@Model.order_id" />
-                        <input type="hidden" name="nextStatus" value="@nextStatus" />
+                        <input type="hidden" name="nextStatus" id="processStatusNext" value="@nextStatus" />
                         <div class="col-md-4">
                             <label class="form-label small text-muted">Courier</label>
                             <input name="courier" value="@Model.courier" maxlength="100" class="form-control" />
@@ -252,19 +289,15 @@
                             <input name="trackingNumber" value="@Model.tracking_number" maxlength="100" class="form-control" />
                         </div>
                         <div class="col-md-4">
-                            <button type="submit" class="btn btn-primary w-100">Move to @nextStatus</button>
+                            <button type="submit" class="btn btn-primary w-100" id="processStatusSubmit">Move to @nextStatus</button>
                         </div>
                     </form>
-                }
 
-                @if (canMarkAsPaid)
-                {
-                    <div class="mt-3">
-                        <button type="button" class="btn btn-success" onclick="markAsPaid(@Model.order_id, this)">
+                    <div class="mt-3" id="markPaidSection" hidden="@(!canMarkAsPaid)">
+                        <button type="button" class="btn btn-success" id="markPaidButton" onclick="markAsPaid(@Model.order_id, this)">
                             <i class="ti ti-cash me-1"></i> Mark COD order as paid
                         </button>
                     </div>
-                }
             </div>
         </div>
     </div>
@@ -292,20 +325,16 @@
 
         <div class="card admin-detail-card border-0 shadow-sm">
             <div class="card-body p-4">
-                <h5 class="fw-bold text-dark mb-3">Payment & Courier</h5>
-                <div class="mb-3">
-                    <label class="text-muted small d-block mb-0 text-uppercase fw-bold">Payment Method</label>
-                    <span class="fw-semibold text-dark">@(string.IsNullOrWhiteSpace(Model.payment_method) ? "Not specified" : Model.payment_method)</span>
-                </div>
+                <h5 class="fw-bold text-dark mb-3">Payment Status & Courier</h5>
                 <div class="mb-3">
                     <label class="text-muted small d-block mb-0 text-uppercase fw-bold">Payment Status</label>
                     @if (Model.payment_status == "Paid")
                     {
-                        <span class="badge bg-success text-uppercase">Paid</span>
+                        <span class="badge bg-success text-uppercase" id="paymentStatusBadge">Paid</span>
                     }
                     else
                     {
-                        <span class="badge bg-secondary text-uppercase">Unpaid</span>
+                        <span class="badge bg-secondary text-uppercase" id="paymentStatusBadge">Unpaid</span>
                     }
                 </div>
                 <hr>
@@ -319,6 +348,51 @@
                 </div>
             </div>
         </div>
+
+        @if (returnRequest != null)
+        {
+            var returnBadgeClass = returnRequest.status == "Approved"
+                ? "bg-success"
+                : returnRequest.status == "Rejected" ? "bg-danger" : "bg-warning text-dark";
+            <div class="card admin-detail-card oa-return-card border-0 shadow-sm mt-4">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold text-dark mb-3"><i class="ti ti-package-export text-primary me-2"></i>Return Request</h5>
+                    <div class="oa-timeline-entry mb-3">
+                        <span class="oa-timeline-label">Reason</span>
+                        <span class="oa-timeline-value">@returnRequest.reason</span>
+                    </div>
+                    <div class="oa-timeline-entry mb-3">
+                        <span class="oa-timeline-label">Requested</span>
+                        <span class="oa-timeline-value">@returnRequest.requested_at.ToString("MMM dd, yyyy hh:mm tt")</span>
+                    </div>
+                    <div class="oa-timeline-entry mb-3">
+                        <span class="oa-timeline-label">Status</span>
+                        <span><span class="badge @returnBadgeClass" id="returnStatusValue">@returnRequest.status</span></span>
+                    </div>
+                    <div class="oa-timeline-entry mb-3">
+                        <span class="oa-timeline-label">Resolution</span>
+                        <span class="oa-timeline-value" id="returnResolutionValue">@(returnRequest.resolution ?? "—")</span>
+                    </div>
+                    <div class="oa-timeline-entry">
+                        <span class="oa-timeline-label">Admin response</span>
+                        <span class="oa-timeline-value" id="returnAdminResponseValue">@(returnRequest.admin_response ?? "—")</span>
+                    </div>
+                    @if (canReviewReturn)
+                    {
+                        <div class="d-flex gap-2 mt-4">
+                            <button type="button" class="btn btn-success btn-sm"
+                                    data-bs-toggle="modal" data-bs-target="#oaApproveReturnModal">
+                                <i class="ti ti-check me-1"></i>Approve
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    data-bs-toggle="modal" data-bs-target="#oaRejectReturnModal">
+                                <i class="ti ti-x me-1"></i>Reject
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
 
         <!-- ORDER TIMELINE -->
         <div class="card admin-detail-card border-0 shadow-sm mt-4">
@@ -340,6 +414,65 @@
         </div>
     </div>
 </div>
+
+@if (canReviewReturn)
+{
+    <div class="modal fade" id="oaApproveReturnModal" tabindex="-1" aria-labelledby="oaApproveReturnModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <form id="oaApproveReturnForm">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="oaApproveReturnModalLabel">Approve return?</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="orderId" value="@Model.order_id" />
+                        <label for="oaReturnResolution" class="form-label small fw-semibold">Resolution</label>
+                        <select id="oaReturnResolution" name="resolution" class="form-select" required>
+                            <option value="">Select a resolution</option>
+                            @foreach (var resolution in SmartOrderSystem.Helpers.ReturnPolicy.Resolutions)
+                            {
+                                <option value="@resolution">@resolution</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="oaRejectReturnModal" tabindex="-1" aria-labelledby="oaRejectReturnModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <form id="oaRejectReturnForm">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="oaRejectReturnModalLabel">Reject return?</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="orderId" value="@Model.order_id" />
+                        <label for="oaReturnRejectReason" class="form-label small fw-semibold">Rejection reason</label>
+                        <select id="oaReturnRejectReason" name="reason" class="form-select" required>
+                            <option value="">Select a reason</option>
+                            @foreach (var reason in SmartOrderSystem.Helpers.ReturnPolicy.RejectReasons)
+                            {
+                                <option value="@reason">@reason</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
 
 <!-- CANCEL MODAL -->
 <div class="modal fade" id="oaCancelModal" tabindex="-1">

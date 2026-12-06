@@ -10,6 +10,7 @@ namespace SmartOrderSystem.Data
         public DbSet<Reservation> Reservations { get; set; }
         public DbSet<Admin> Admins { get; set; }
         public DbSet<Order> Orders { get; set; }
+        public DbSet<OrderReturn> OrderReturns { get; set; }
         public DbSet<ShoeInventory> ShoeInventories { get; set; }
         public DbSet<ShoeCatalog> ShoeCatalogs { get; set; }
         public DbSet<ProductImage> ProductImages { get; set; }
@@ -35,6 +36,16 @@ namespace SmartOrderSystem.Data
             modelBuilder.Entity<Order>()
                 .HasIndex(order => order.checkout_request_key)
                 .IsUnique();
+
+            modelBuilder.Entity<OrderReturn>()
+                .HasIndex(returnRequest => returnRequest.order_id)
+                .IsUnique();
+
+            modelBuilder.Entity<OrderReturn>()
+                .HasOne<Order>()
+                .WithMany()
+                .HasForeignKey(returnRequest => returnRequest.order_id)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<ShoeInventory>()
                 .HasOne(inventory => inventory.ShoeCatalog)

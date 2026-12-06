@@ -42,86 +42,14 @@
                         <h2>My Addresses</h2>
                         <p class="text-muted mb-0">Manage your saved shipping addresses.</p>
                     </div>
-                    <button type="button" class="ma-addr-add-btn" onclick="openAddressModal()">
+                    <a href="#addressFallbackAdd" class="ma-addr-add-btn" onclick="openAddressModal(); return false;">
                         <i class="ti ti-plus"></i> Add New Address
-                    </button>
+                    </a>
                 </div>
 
-                @if (Model.Any())
-                {
-                    <div class="ma-addr-list">
-                        @foreach (var address in Model)
-                        {
-                            <div class="ma-addr-item @(address.is_default ? "is-default" : "")">
-                                <div class="ma-addr-radio">
-                                    <i class="ti @(address.is_default ? "ti-circle-check-filled" : "ti-circle")"></i>
-                                </div>
-
-                                <div class="ma-addr-body">
-                                    <div class="ma-addr-title-row">
-                                        <span class="ma-addr-label">@address.address_type</span>
-                                        @if (address.is_default)
-                                        {
-                                            <span class="ma-badge-default">Default</span>
-                                        }
-                                    </div>
-                                    <div class="ma-addr-recipient">@address.recipient_name</div>
-                                    <div class="ma-addr-phone"><i class="ti ti-phone"></i> @address.contact_number</div>
-                                    <div class="ma-addr-lines">
-                                        <i class="ti ti-map-pin"></i>
-                                        <span>
-                                            @address.street_address, @address.barangay, @address.city,
-                                            @address.province
-                                            @if (!string.IsNullOrWhiteSpace(address.postal_code))
-                                            {
-                                                <span>, @address.postal_code</span>
-                                            }
-                                            @if (!string.IsNullOrWhiteSpace(address.landmark))
-                                            {
-                                                <br />
-                                                <span class="text-muted">Landmark: @address.landmark</span>
-                                            }
-                                        </span>
-                                    </div>
-                                    @if (!ShippingHelper.IsServiceable(address.province, address.city))
-                                    {
-                                        <div class="text-danger small fw-semibold mt-2">
-                                            Outside the current delivery area. CJ Shoes delivers only within Misamis Oriental, including Cagayan de Oro.
-                                        </div>
-                                    }
-                                </div>
-
-                                <div class="ma-addr-actions">
-                                    @if (!address.is_default)
-                                    {
-                                        <form asp-controller="Account" asp-action="SetDefaultAddress" method="post">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="id" value="@address.address_id" />
-                                            <button type="submit" class="ma-btn-outline">Set as Default</button>
-                                        </form>
-                                    }
-                                    <button type="button" class="ma-icon-btn" title="Edit" onclick="openAddressModal(@address.address_id)">
-                                        <i class="ti ti-pencil"></i>
-                                    </button>
-                                    <form asp-controller="Account" asp-action="DeleteAddress" method="post" class="ma-addr-delete-form" onsubmit="return confirm('Delete this address?');">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@address.address_id" />
-                                        <button type="submit" class="ma-icon-btn ma-icon-btn-danger" title="Delete">
-                                            <i class="ti ti-trash"></i>
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <div class="ma-addr-empty">
-                        <i class="ti ti-map-pin-off"></i>
-                        <p class="text-muted mb-0">You have no saved addresses yet.</p>
-                    </div>
-                }
+                <div id="addressListContainer" aria-live="polite">
+                    @await Html.PartialAsync("_AddressList", Model)
+                </div>
             </div>
         </div>
     </div>
@@ -131,10 +59,14 @@
 <div class="modal fade" id="addressModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <form asp-controller="Account" asp-action="SaveAddress" method="post" id="addressForm">
+            <form asp-controller="Account" asp-action="SaveAddress" method="post" id="addressForm" novalidate
+                  data-address-ajax="@(ViewData["ReturnUrl"] == null ? "true" : "false")"
+                  data-address-success="Address saved successfully!">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="AddressId" id="AddressId" value="0" />
                 <input type="hidden" name="ReturnUrl" value="@ViewData["ReturnUrl"]" />
+                <input type="hidden" name="RecipientName" id="RecipientName" disabled />
+                <input type="hidden" name="ContactNumber" id="ContactNumber" disabled />
 
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold" id="addressModalTitle">Add New Address</h5>
@@ -151,41 +83,82 @@
                         </select>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label">Full Name <span class="text-danger">*</span></label>
-                        <input type="text" name="RecipientName" id="RecipientName" class="form-control" required />
+                    <div class="row g-3 mb-3" id="addressNameFallback">
+                        <div class="col-12">
+                            <label class="form-label" for="RecipientNameFallback">Recipient Name <span class="text-danger">*</span></label>
+                            <input type="text" name="RecipientName" id="RecipientNameFallback" class="form-control" maxlength="100" required />
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3" id="addressNameParts" style="display:none;">
+                        <div class="col-5">
+                            <label class="form-label" for="FirstName">First Name <span class="text-danger">*</span></label>
+                            <input type="text" id="FirstName" class="form-control" maxlength="50" required
+                                   pattern="[A-Za-zÀ-ÿñÑ][A-Za-zÀ-ÿñÑ .'\-]*" />
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                        <div class="col-2">
+                            <label class="form-label" for="MiddleInitial">M.I</label>
+                            <input type="text" id="MiddleInitial" class="form-control text-center" maxlength="1" autocomplete="off" />
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label" for="LastName">Last Name <span class="text-danger">*</span></label>
+                            <input type="text" id="LastName" class="form-control" maxlength="50" required
+                                   pattern="[A-Za-zÀ-ÿñÑ][A-Za-zÀ-ÿñÑ .'\-]*" />
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label">Contact Number <span class="text-danger">*</span></label>
-                            <input type="text" name="ContactNumber" id="ContactNumber" class="form-control" required />
+                            <div id="addressPhoneFallback">
+                                <label class="form-label" for="ContactNumberFallback">Contact Number <span class="text-danger">*</span></label>
+                                <input type="tel" name="ContactNumber" id="ContactNumberFallback" class="form-control"
+                                       pattern="\+639[0-9]{9}" placeholder="+639XX XXX XXXX"
+                                       title="Enter +63 followed by a 10-digit mobile number" required />
+                            </div>
+                            <div id="addressPhoneEnhanced" style="display:none;">
+                                <label class="form-label" for="PhoneLocal">Contact Number <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text">+63</span>
+                                    <input type="tel" inputmode="numeric" id="PhoneLocal" class="form-control"
+                                           maxlength="10" placeholder="9XX XXX XXXX" autocomplete="tel-national" required />
+                                    <div class="invalid-feedback">Enter a valid PH mobile number (10 digits, starts with 9).</div>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">City / Municipality <span class="text-danger">*</span></label>
-                            <input type="text" name="City" id="City" class="form-control" required />
+                            <label class="form-label" for="Province">Province <span class="text-danger">*</span></label>
+                            <input type="text" name="Province" id="Province" class="form-control bg-light"
+                                   value="Misamis Oriental" readonly />
                         </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">Street Address <span class="text-danger">*</span></label>
-                        <input type="text" name="StreetAddress" id="StreetAddress" class="form-control" required />
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label">Province <span class="text-danger">*</span></label>
-                            <input type="text" name="Province" id="Province" class="form-control" required />
+                            <label class="form-label" for="City">City / Municipality <span class="text-danger">*</span></label>
+                            <select name="City" id="City" class="form-select" required>
+                                <option value="">Select city / municipality</option>
+                            </select>
+                            <div class="invalid-feedback">Select a city / municipality.</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Barangay <span class="text-danger">*</span></label>
-                            <input type="text" name="Barangay" id="Barangay" class="form-control" required />
+                            <label class="form-label" for="Barangay">Barangay <span class="text-danger">*</span></label>
+                            <select name="Barangay" id="Barangay" class="form-select" required>
+                                <option value="">Select city first</option>
+                            </select>
+                            <div class="invalid-feedback">Select a barangay.</div>
                         </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="StreetAddress">Street Address <span class="text-danger">*</span></label>
+                        <input type="text" name="StreetAddress" id="StreetAddress" class="form-control" maxlength="150" required />
+                        <div class="invalid-feedback">Required.</div>
                     </div>
 
                     <div class="mb-1">
-                        <label class="form-label">Landmark (Optional)</label>
-                        <input type="text" name="Landmark" id="Landmark" class="form-control" />
+                        <label class="form-label" for="Landmark">Landmark (Optional)</label>
+                        <input type="text" name="Landmark" id="Landmark" class="form-control" maxlength="150" />
                     </div>
                 </div>
 
@@ -198,40 +171,211 @@
     </div>
 </div>
 
+<noscript>
+    <section class="container my-4" id="addressFallbackAdd">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h5">Add New Address</h2>
+                <form asp-controller="Account" asp-action="SaveAddress" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ReturnUrl" value="@ViewData["ReturnUrl"]" />
+                    <input type="hidden" name="AddressId" value="0" />
+                    <label class="form-label">Address type</label>
+                    <select name="AddressType" class="form-select mb-2" required>
+                        <option>Home</option><option>Work</option><option>Other</option>
+                    </select>
+                    <label class="form-label">Recipient name</label>
+                    <input name="RecipientName" class="form-control mb-2" maxlength="100" required />
+                    <label class="form-label">Contact number</label>
+                    <input name="ContactNumber" class="form-control mb-2" pattern="\+639[0-9]{9}" placeholder="+639XX XXX XXXX" required />
+                    <input type="hidden" name="Province" value="Misamis Oriental" />
+                    <label class="form-label">City / Municipality</label>
+                    <input name="City" class="form-control mb-2" required />
+                    <label class="form-label">Barangay</label>
+                    <input name="Barangay" class="form-control mb-2" required />
+                    <label class="form-label">Street address</label>
+                    <input name="StreetAddress" class="form-control mb-2" maxlength="150" required />
+                    <label class="form-label">Postal code</label>
+                    <input name="PostalCode" class="form-control mb-2" maxlength="20" />
+                    <label class="form-label">Landmark (optional)</label>
+                    <input name="Landmark" class="form-control mb-3" maxlength="150" />
+                    <button type="submit" class="btn btn-danger">Save Address</button>
+                </form>
+            </div>
+        </div>
+    </section>
+</noscript>
+
 @section Scripts {
+    <script src="~/js/misor-locations.js" asp-append-version="true"></script>
+    <script src="~/js/address-management.js" asp-append-version="true"></script>
     <script>
-        function resetAddressForm() {
-            document.getElementById('addressForm').reset();
-            document.getElementById('AddressId').value = 0;
-            document.getElementById('addressModalTitle').innerText = 'Add New Address';
-        }
+        (function () {
+            const LOC = window.MISOR_LOCATIONS || {};
 
-        function openAddressModal(addressId) {
-            resetAddressForm();
+            const $ = id => document.getElementById(id);
+            const modalEl = $('addressModal');
+            const form = $('addressForm');
+            const recipientFallback = $('RecipientNameFallback');
+            const contactFallback = $('ContactNumberFallback');
+            $('RecipientName').disabled = false;
+            $('ContactNumber').disabled = false;
+            recipientFallback.disabled = true;
+            contactFallback.disabled = true;
+            $('addressNameFallback').style.display = 'none';
+            $('addressNameParts').style.display = 'flex';
+            $('addressPhoneFallback').style.display = 'none';
+            $('addressPhoneEnhanced').style.display = 'block';
+            const el = {
+                id: $('AddressId'), type: $('AddressType'),
+                recipient: $('RecipientName'), contact: $('ContactNumber'),
+                first: $('FirstName'), mi: $('MiddleInitial'), last: $('LastName'), phone: $('PhoneLocal'),
+                city: $('City'), brgy: $('Barangay'), street: $('StreetAddress'), landmark: $('Landmark')
+            };
 
-            if (addressId) {
-                fetch('/Account/GetAddress?id=' + addressId)
-                    .then(res => res.json())
-                    .then(data => {
-                        document.getElementById('addressModalTitle').innerText = 'Edit Address';
-                        document.getElementById('AddressId').value = data.addressId;
-                        document.getElementById('AddressType').value = data.addressType;
-                        document.getElementById('RecipientName').value = data.recipientName;
-                        document.getElementById('ContactNumber').value = data.contactNumber;
-                        document.getElementById('City').value = data.city;
-                        document.getElementById('StreetAddress').value = data.streetAddress;
-                        document.getElementById('Province').value = data.province;
-                        document.getElementById('Barangay').value = data.barangay;
-                        document.getElementById('Landmark').value = data.landmark ?? '';
+            // ---------- helpers ----------
+            // "Cagayan de oro city" and "Cagayan de Oro City" both become "cagayandeoro"
+            const norm = s => (s || '').toLowerCase().replace(/city of|city/g, '').replace(/[^a-z0-9]/g, '');
 
-                        var modal = new bootstrap.Modal(document.getElementById('addressModal'));
-                        modal.show();
-                    })
-                    .catch(() => alert('Failed to load address details.'));
-            } else {
-                var modal = new bootstrap.Modal(document.getElementById('addressModal'));
-                modal.show();
+            function fillSelect(sel, names, placeholder, selected) {
+                sel.innerHTML = '';
+                sel.add(new Option(placeholder, ''));
+                names.forEach(n => sel.add(new Option(n, n)));
+                if (selected) {
+                    const match = names.find(n => norm(n) === norm(selected));
+                    if (match) sel.value = match;
+                }
             }
-        }
+
+            function populateCities(selectedCity) {
+                const cities = Object.keys(LOC).sort((a, b) => a.localeCompare(b));
+                fillSelect(el.city, cities, 'Select city / municipality', selectedCity);
+            }
+
+            function populateBarangays(selectedBrgy) {
+                const city = el.city.value;
+                if (!city) {
+                    fillSelect(el.brgy, [], 'Select city first');
+                    return;
+                }
+                const list = (LOC[city] || []).slice()
+                    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                fillSelect(el.brgy, list, list.length ? 'Select barangay' : 'Barangay list not available', selectedBrgy);
+            }
+
+            // ---------- name ----------
+            function splitName(full) {
+                const parts = (full || '').trim().split(/\s+/).filter(Boolean);
+                let first = '', mi = '', last = '';
+                if (parts.length === 1) {
+                    first = parts[0];
+                } else if (parts.length >= 2) {
+                    last = parts.pop();
+                    const maybeMi = parts[parts.length - 1];
+                    if (parts.length >= 2 && /^[A-Za-z]\.?$/.test(maybeMi)) {
+                        mi = maybeMi[0].toUpperCase();
+                        parts.pop();
+                    }
+                    first = parts.join(' ');
+                }
+                return { first, mi, last };
+            }
+
+            const clean = s => s.trim().replace(/\s+/g, ' ');
+            function composeFullName() {
+                return [clean(el.first.value), el.mi.value ? el.mi.value + '.' : '', clean(el.last.value)]
+                    .filter(Boolean).join(' ');
+            }
+
+            el.mi.addEventListener('input', () => {
+                el.mi.value = el.mi.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1);
+            });
+
+            // ---------- phone ----------
+            function toLocalPhone(raw) {
+                let d = (raw || '').replace(/\D/g, '');
+                if (d.length > 10 && d.startsWith('63')) d = d.slice(2); // 639XXXXXXXXX
+                if (d.startsWith('0')) d = d.slice(1);                   // 09XXXXXXXXX
+                return d.slice(0, 10);
+            }
+            function checkPhone() {
+                el.phone.setCustomValidity(/^9\d{9}$/.test(el.phone.value) ? '' : 'Invalid PH mobile number');
+            }
+            el.phone.addEventListener('input', () => {
+                el.phone.value = toLocalPhone(el.phone.value);
+                checkPhone();
+            });
+
+            // ---------- form ----------
+            el.city.addEventListener('change', () => populateBarangays());
+
+            form.addEventListener('submit', e => {
+                checkPhone();
+                if (!form.checkValidity()) {
+                    e.preventDefault();
+                    form.classList.add('was-validated');
+                    return;
+                }
+                el.recipient.value = composeFullName();
+                el.contact.value = '+63' + el.phone.value;
+            });
+
+            function resetAddressForm() {
+                form.reset();
+                form.classList.remove('was-validated');
+                el.id.value = 0;
+                el.recipient.value = '';
+                el.contact.value = '';
+                checkPhone();
+                populateCities();
+                populateBarangays();
+                $('addressModalTitle').innerText = 'Add New Address';
+            }
+
+            function showModal() {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+
+            // dating onclick="openAddressModal(...)" sa listahan ay gagana pa rin
+            window.openAddressModal = function (addressId) {
+                resetAddressForm();
+
+                if (!addressId) {
+                    showModal();
+                    return;
+                }
+
+                uiFetch('/Account/GetAddress?id=' + addressId)
+                    .then(res => {
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.json();
+                    })
+                    .then(data => {
+                        $('addressModalTitle').innerText = 'Edit Address';
+                        el.id.value = data.addressId;
+                        el.type.value = data.addressType;
+                        if (!el.type.value) el.type.selectedIndex = 0;
+
+                        const n = splitName(data.recipientName);
+                        el.first.value = n.first;
+                        el.mi.value = n.mi;
+                        el.last.value = n.last;
+
+                        el.phone.value = toLocalPhone(data.contactNumber);
+                        checkPhone();
+                        el.street.value = data.streetAddress || '';
+                        el.landmark.value = data.landmark ?? '';
+
+                        populateCities(data.city);
+                        populateBarangays(data.barangay);
+                        showModal();
+                    })
+                    .catch(error => {
+                        if (!error.uiToastShown) showToast('Failed to load address details.', 'error');
+                    });
+            };
+
+            populateCities();
+        })();
     </script>
 }

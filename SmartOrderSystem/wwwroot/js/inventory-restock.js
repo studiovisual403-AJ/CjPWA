@@ -1,7 +1,8 @@
 function initRestockModal() {
     const restockModal = document.getElementById('restockModal');
+    const restockForm = document.getElementById('restockForm');
 
-    if (!restockModal) {
+    if (!restockModal || !restockForm) {
         return;
     }
 
@@ -24,6 +25,47 @@ function initRestockModal() {
 
         if (hiddenSkuInput) {
             hiddenSkuInput.value = productSku;
+        }
+    });
+
+    restockForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        if (!restockForm.reportValidity()) return;
+
+        const submitButton = restockForm.querySelector('button[type="submit"]');
+        setLoading(submitButton, true);
+
+        try {
+            const response = await uiFetch(restockForm.action, {
+                method: 'POST',
+                body: new FormData(restockForm)
+            });
+            const result = await response.json();
+            if (!result.success) {
+                showToast(result.message || 'Stock could not be updated.', 'error');
+                return;
+            }
+
+            const row = Array.from(document.querySelectorAll('[data-inventory-product]'))
+                .find(function (item) { return item.dataset.inventoryProduct === result.sku; });
+            const stockCell = row && Array.from(row.querySelectorAll('[data-inventory-size]'))
+                .find(function (item) { return item.dataset.inventorySize === String(result.size); });
+            if (stockCell) {
+                stockCell.textContent = result.quantity;
+                stockCell.classList.remove('stock-out', 'stock-low', 'stock-ok');
+                stockCell.classList.add(result.quantity === 0 ? 'stock-out' : result.quantity <= 5 ? 'stock-low' : 'stock-ok');
+            }
+
+            document.getElementById('inventoryTotalItems').textContent = Number(result.totalItems).toLocaleString('en-PH');
+            document.getElementById('inventoryLowStockCount').textContent = result.lowStockCount;
+            document.getElementById('inventoryOutOfStockCount').textContent = result.outOfStockCount;
+            showToast(result.message, 'success');
+            bootstrap.Modal.getOrCreateInstance(restockModal).hide();
+            restockForm.reset();
+        } catch (error) {
+            if (!error.uiToastShown) showToast(error.message || 'Stock could not be updated.', 'error');
+        } finally {
+            setLoading(submitButton, false);
         }
     });
 }

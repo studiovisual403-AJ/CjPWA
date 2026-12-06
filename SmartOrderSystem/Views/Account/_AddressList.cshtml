@@ -1,0 +1,116 @@
+@model List<SmartOrderSystem.Models.CustomerAddress>
+@using SmartOrderSystem.Helpers
+
+@if (Model.Any())
+{
+    <div class="ma-addr-list">
+        @foreach (var address in Model)
+        {
+            <div class="ma-addr-item @(address.is_default ? "is-default" : "")">
+                <div class="ma-addr-radio">
+                    <i class="ti @(address.is_default ? "ti-circle-check-filled" : "ti-circle")"></i>
+                </div>
+
+                <div class="ma-addr-body">
+                    <div class="ma-addr-title-row">
+                        <span class="ma-addr-label">@address.address_type</span>
+                        @if (address.is_default)
+                        {
+                            <span class="ma-badge-default">Default</span>
+                        }
+                    </div>
+                    <div class="ma-addr-recipient">@address.recipient_name</div>
+                    <div class="ma-addr-phone"><i class="ti ti-phone"></i> @address.contact_number</div>
+                    <div class="ma-addr-lines">
+                        <i class="ti ti-map-pin"></i>
+                        <span>
+                            @address.street_address, @address.barangay, @address.city,
+                            @address.province
+                            @if (!string.IsNullOrWhiteSpace(address.postal_code))
+                            {
+                                <span>, @address.postal_code</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(address.landmark))
+                            {
+                                <br />
+                                <span class="text-muted">Landmark: @address.landmark</span>
+                            }
+                        </span>
+                    </div>
+                    @if (!ShippingHelper.IsServiceable(address.province, address.city))
+                    {
+                        <div class="text-danger small fw-semibold mt-2">
+                            Outside the current delivery area. CJ Shoes delivers only within Misamis Oriental, including Cagayan de Oro.
+                        </div>
+                    }
+                </div>
+
+                <div class="ma-addr-actions">
+                    @if (!address.is_default)
+                    {
+                        <form asp-controller="Account" asp-action="SetDefaultAddress" method="post"
+                              class="address-update-form" data-address-ajax="true"
+                              data-address-success="Default address updated!">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@address.address_id" />
+                            <button type="submit" class="ma-btn-outline">Set as Default</button>
+                        </form>
+                    }
+                    <a href="#addressFallbackEdit-@address.address_id" class="ma-icon-btn" title="Edit"
+                       onclick="openAddressModal(@address.address_id); return false;">
+                        <i class="ti ti-pencil"></i>
+                    </a>
+                    <form asp-controller="Account" asp-action="DeleteAddress" method="post"
+                          class="address-update-form" data-address-ajax="true"
+                          data-address-confirm="Delete this address?"
+                          data-address-success="Address deleted successfully!">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@address.address_id" />
+                        <button type="submit" class="ma-icon-btn ma-icon-btn-danger" title="Delete">
+                            <i class="ti ti-trash"></i>
+                        </button>
+                    </form>
+                </div>
+                <noscript>
+                    <div class="col-12 mt-3" id="addressFallbackEdit-@address.address_id">
+                        <form asp-controller="Account" asp-action="SaveAddress" method="post" class="card card-body">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="ReturnUrl" value="@ViewData["ReturnUrl"]" />
+                            <input type="hidden" name="AddressId" value="@address.address_id" />
+                            <label class="form-label">Address type</label>
+                            <select name="AddressType" class="form-select mb-2" required>
+                                <option value="Home" selected="@(address.address_type == "Home")">Home</option>
+                                <option value="Work" selected="@(address.address_type == "Work")">Work</option>
+                                <option value="Other" selected="@(address.address_type == "Other")">Other</option>
+                            </select>
+                            <label class="form-label">Recipient name</label>
+                            <input name="RecipientName" value="@address.recipient_name" class="form-control mb-2" maxlength="100" required />
+                            <label class="form-label">Contact number</label>
+                            <input name="ContactNumber" value="@address.contact_number" class="form-control mb-2" pattern="\+639[0-9]{9}" required />
+                            <label class="form-label">Province</label>
+                            <input name="Province" value="@address.province" class="form-control mb-2" required />
+                            <label class="form-label">City / Municipality</label>
+                            <input name="City" value="@address.city" class="form-control mb-2" required />
+                            <label class="form-label">Barangay</label>
+                            <input name="Barangay" value="@address.barangay" class="form-control mb-2" required />
+                            <label class="form-label">Street address</label>
+                            <input name="StreetAddress" value="@address.street_address" class="form-control mb-2" maxlength="150" required />
+                            <label class="form-label">Postal code</label>
+                            <input name="PostalCode" value="@address.postal_code" class="form-control mb-2" maxlength="20" />
+                            <label class="form-label">Landmark (optional)</label>
+                            <input name="Landmark" value="@address.landmark" class="form-control mb-3" maxlength="150" />
+                            <button type="submit" class="btn btn-danger">Save Address</button>
+                        </form>
+                    </div>
+                </noscript>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="ma-addr-empty">
+        <i class="ti ti-map-pin-off"></i>
+        <p class="text-muted mb-0">You have no saved addresses yet.</p>
+    </div>
+}

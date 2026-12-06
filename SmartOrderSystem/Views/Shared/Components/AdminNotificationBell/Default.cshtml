@@ -79,6 +79,25 @@
             <a class="nb-section-link" asp-controller="ReservationManagement" asp-action="Index">View reservations</a>
         </section>
 
+        <section class="nb-section" aria-label="Pending returns">
+            <h2>Returns <span class="nb-count">@Model.PendingReturnCount</span></h2>
+            <ul class="nb-list" data-nb-list="returns">
+                @foreach (var item in Model.PendingReturns)
+                {
+                    <li class="nb-item">
+                        <a href="@orderDetailsUrl.Replace("__id__", item.OrderId.ToString())">
+                            <span><strong>Return · Order #ORD-@item.OrderId.ToString("D4")</strong> · @item.CustomerName</span>
+                            <small>@item.Reason · @item.RequestedAt.ToString("g")</small>
+                        </a>
+                    </li>
+                }
+            </ul>
+            @if (Model.PendingReturns.Count == 0)
+            {
+                <p class="nb-empty" data-nb-empty="returns">No pending return requests.</p>
+            }
+        </section>
+
         <section class="nb-section" aria-label="Recent cancellations">
             <h2>Cancelled <span class="nb-count">@Model.CancellationCount</span></h2>
             <ul class="nb-list" data-nb-list="cancellations">

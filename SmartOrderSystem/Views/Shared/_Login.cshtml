@@ -12,6 +12,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@title - CJ SHOES</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/admin.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,9 +24,29 @@
         .alert { margin-bottom: 16px; padding: 10px 12px; border-radius: 8px; }
         .alert-success { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; }
         .alert-error, .validation-summary-errors { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
+
+        /* First Name / M.I. / Last Name sa Create Account */
+        .name-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; }
+        .name-row .form-control { width: 100%; box-sizing: border-box; }
+
+        /* Sa makitid na phone: First at Last magkatabi, M.I. nasa ilalim */
+        @@media (max-width: 520px) {
+            .name-row { grid-template-columns: 1fr 1fr; }
+            .name-row .mi-group { grid-column: 1 / -1; order: 3; }
+        }
+
+        /* Contact Number na may fixed +63 */
+        .phone-field { display: flex; align-items: stretch; }
+        .phone-field .phone-prefix {
+            display: flex; align-items: center; padding: 0 14px;
+            border: 1px solid #d1d5db; border-right: 0; border-radius: 12px 0 0 12px;
+            background: #f9fafb; color: #374151; font-size: 15px; font-weight: 500;
+        }
+        .phone-field .form-control { flex: 1; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     </style>
 </head>
 <body class="admin-login-body">
+    @await Html.PartialAsync("_UiOverlays")
     <div class="split-container">
         <aside class="left-panel">
             <div class="branding-top">
@@ -46,9 +67,10 @@
 
                     @if (TempData["Success"] is string successMessage) { <div class="alert alert-success">@successMessage</div> }
                     @if (ViewBag.Error is string errorMessage) { <div class="alert alert-error">@errorMessage</div> }
-                    <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+                    <div asp-validation-summary="ModelOnly" class="validation-summary" data-ajax-validation-summary></div>
 
-                    <form asp-action="Login" asp-controller="@controllerName" method="post">
+                    <form asp-action="Login" asp-controller="@controllerName" method="post" id="loginForm"
+                          data-ajax-form="@(controllerName == "Account" ? "true" : "false")">
                         @Html.AntiForgeryToken()
                         <div class="form-group">
                             <label for="emailInput">Email Address</label>
@@ -87,29 +109,69 @@
                         <h2>Create Account</h2>
                         <p class="subtitle">Join us today</p>
 
-                        @if (openRegister)
-                        {
-                            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
-                        }
+                        <div asp-validation-summary="ModelOnly" class="validation-summary" data-ajax-validation-summary></div>
 
-                        <form asp-action="Register" asp-controller="Account" method="post">
+                        <form asp-action="Register" asp-controller="Account" method="post" id="registerForm" data-ajax-form="true">
                             @Html.AntiForgeryToken()
-                            <div class="form-group">
-                                <label>Full Name</label>
-                                <input name="FullName" value="@(ViewBag.RegFullName as string)" class="form-control" placeholder="Enter your name" required/>
+
+                            <div class="form-group" id="reg-name-fallback">
+                                <label for="reg-fullname-fallback">Full Name</label>
+                                <input type="text" name="FullName" id="reg-fullname-fallback" class="form-control"
+                                       value="@(ViewBag.RegFullName as string)" autocomplete="name" required />
                             </div>
+                            <input type="hidden" name="FullName" id="reg-fullname" value="@(ViewBag.RegFullName as string)" disabled />
+                            <input type="hidden" name="ContactNumber" id="reg-contact" value="@(ViewBag.RegContactNumber as string)" disabled />
+
+                            <div class="name-row" id="reg-name-parts" style="display:none;">
+                                <div class="form-group">
+                                    <label for="reg-first">First Name</label>
+                                    <input type="text" id="reg-first" class="form-control" placeholder=""
+                                           maxlength="50" autocomplete="given-name"
+                                           pattern="[A-Za-zÀ-ÿñÑ][A-Za-zÀ-ÿñÑ .'\-]*" required disabled />
+                                    <span class="field-validation-error" data-auth-error-for="reg-first" aria-live="polite"></span>
+                                </div>
+                                <div class="form-group mi-group">
+                                    <label for="reg-mi">M.I (Optional)</label>
+                                    <input type="text" id="reg-mi" class="form-control" placeholder=""
+                                           maxlength="1" autocomplete="off" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="reg-last">Last Name</label>
+                                    <input type="text" id="reg-last" class="form-control" placeholder=""
+                                           maxlength="50" autocomplete="family-name"
+                                           pattern="[A-Za-zÀ-ÿñÑ][A-Za-zÀ-ÿñÑ .'\-]*" required disabled />
+                                    <span class="field-validation-error" data-auth-error-for="reg-last" aria-live="polite"></span>
+                                </div>
+                            </div>
+
                             <div class="form-group">
                                 <label>Email Address</label>
                                 <input name="Email" type="email" value="@(ViewBag.RegEmail as string)" class="form-control" placeholder="Enter your email" required/>
+                                <span class="field-validation-error" data-auth-error-for="Email" aria-live="polite"></span>
                             </div>
-                            <div class="form-group">
-                                <label>Contact Number</label>
-                                <input name="ContactNumber" type="text" value="@(ViewBag.RegContactNumber as string)" class="form-control" placeholder="Enter your contact number" required/>
+
+                            <div class="form-group" id="reg-phone-fallback">
+                                <label for="reg-contact-fallback">Contact Number</label>
+                                <input type="tel" name="ContactNumber" id="reg-contact-fallback" class="form-control"
+                                       value="@(ViewBag.RegContactNumber as string)" placeholder="+639XX XXX XXXX"
+                                       pattern="\+639[0-9]{9}" title="Enter +63 followed by a 10-digit mobile number" required />
                             </div>
+                            <div class="form-group" id="reg-phone-enhanced" style="display:none;">
+                                <label for="reg-phone">Contact Number</label>
+                                <div class="phone-field">
+                                    <span class="phone-prefix">+63</span>
+                                    <input type="tel" id="reg-phone" class="form-control" inputmode="numeric"
+                                           placeholder="9XX XXX XXXX" autocomplete="tel-national"
+                                           pattern="9[0-9]{9}" title="10 digits, starts with 9 (example: 9123456789)" required disabled />
+                                    <span class="field-validation-error" data-auth-error-for="reg-phone" aria-live="polite"></span>
+                                </div>
+                            </div>
+
                             <div class="form-group">
                                 <label>Password</label>
                                 <div class="password-field">
                                     <input name="Password" type="password" id="reg-password" class="form-control" placeholder="Enter your password" required/>
+                                    <span class="field-validation-error" data-auth-error-for="Password" aria-live="polite"></span>
                                     <button type="button" class="password-toggle" onclick="togglePassword('reg-password', this)"><i class="fa-solid fa-eye"></i></button>
                                 </div>
                             </div>
@@ -154,6 +216,85 @@
                 registerView.style.display = 'block';
             }
         }
+
+        (function () {
+            const regForm = document.getElementById('registerForm');
+            if (!regForm) return;
+
+            const first = document.getElementById('reg-first');
+            const mi = document.getElementById('reg-mi');
+            const last = document.getElementById('reg-last');
+            const full = document.getElementById('reg-fullname');
+            const fullFallback = document.getElementById('reg-fullname-fallback');
+            const nameFallback = document.getElementById('reg-name-fallback');
+            const nameParts = document.getElementById('reg-name-parts');
+            const phone = document.getElementById('reg-phone');
+            const contact = document.getElementById('reg-contact');
+            const contactFallback = document.getElementById('reg-contact-fallback');
+            const phoneFallback = document.getElementById('reg-phone-fallback');
+            const phoneEnhanced = document.getElementById('reg-phone-enhanced');
+
+            fullFallback.disabled = true;
+            nameFallback.style.display = 'none';
+            full.disabled = false;
+            first.disabled = false;
+            last.disabled = false;
+            nameParts.style.display = 'grid';
+            contactFallback.disabled = true;
+            phoneFallback.style.display = 'none';
+            contact.disabled = false;
+            phone.disabled = false;
+            phoneEnhanced.style.display = 'block';
+
+            function splitName(value) {
+                const parts = (value || '').trim().split(/\s+/).filter(Boolean);
+                let f = '', m = '', l = '';
+                if (parts.length === 1) {
+                    f = parts[0];
+                } else if (parts.length >= 2) {
+                    l = parts.pop();
+                    const maybeMi = parts[parts.length - 1];
+                    if (parts.length >= 2 && /^[A-Za-z]\.?$/.test(maybeMi)) {
+                        m = maybeMi[0].toUpperCase();
+                        parts.pop();
+                    }
+                    f = parts.join(' ');
+                }
+                return { f, m, l };
+            }
+
+            function toLocalPhone(raw) {
+                let d = (raw || '').replace(/\D/g, '');
+                if (d.length > 10 && d.startsWith('63')) d = d.slice(2);
+                if (d.startsWith('0')) d = d.slice(1);
+                return d.slice(0, 10);
+            }
+
+            const clean = s => s.trim().replace(/\s+/g, ' ');
+
+            const n = splitName(full.value);
+            first.value = n.f;
+            mi.value = n.m;
+            last.value = n.l;
+            phone.value = toLocalPhone(contact.value);
+
+            mi.addEventListener('input', () => {
+                mi.value = mi.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1);
+            });
+
+            phone.addEventListener('input', () => {
+                phone.value = toLocalPhone(phone.value);
+            });
+
+            regForm.addEventListener('submit', () => {
+                full.value = [clean(first.value), mi.value ? mi.value + '.' : '', clean(last.value)]
+                    .filter(Boolean).join(' ');
+                contact.value = '+63' + phone.value;
+            });
+        })();
     </script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/ui-helpers.js" asp-append-version="true"></script>
+    <script src="~/js/account-forms.js" asp-append-version="true"></script>
 </body>
 </html>

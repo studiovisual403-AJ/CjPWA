@@ -247,6 +247,7 @@
 
 @await Html.PartialAsync("~/Views/Shared/_PageHeader.cshtml", ("Orders Management", "Manage online orders from confirmation to delivery"))
 
+<div id="ordersResults" data-admin-results class="admin-ajax-results" aria-live="polite">
 <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-3 mb-4">
     <div class="col">
         <div class="status-box-card p-3 d-flex align-items-center h-100">
@@ -305,10 +306,11 @@
     </div>
 </div>
 
-<form asp-action="Index" method="get">
+<form asp-action="Index" method="get" data-admin-list-form data-admin-results-target="#ordersResults"
+      data-admin-page-key="pageNumber" data-admin-search-name="searchString">
     <div class="filter-section border-0 shadow-sm">
         @await Html.PartialAsync("~/Views/Shared/_SearchField.cshtml", ("searchString", ViewBag.CurrentSearch as string ?? "", "Search order ID, customer, product...", "search-wrapper", "search-input", "ti ti-search", true))
-        <select name="statusFilter" class="filter-select border" onchange="this.form.submit()">
+        <select name="statusFilter" class="filter-select border">
             <!option value="All" @(ViewBag.CurrentStatus == "All" ? "selected" : "")>All Statuses</!option>
             <!option value="Pending" @(ViewBag.CurrentStatus == "Pending" ? "selected" : "")>Pending</!option>
             <!option value="Confirmed" @(ViewBag.CurrentStatus == "Confirmed" ? "selected" : "")>Confirmed</!option>
@@ -317,6 +319,7 @@
             <!option value="Delivered" @(ViewBag.CurrentStatus == "Delivered" ? "selected" : "")>Delivered</!option>
             <!option value="Cancelled" @(ViewBag.CurrentStatus == "Cancelled" ? "selected" : "")>Cancelled</!option>
         </select>
+        <button type="submit" class="btn btn-outline-secondary"><i class="ti ti-filter me-1"></i>Filter</button>
     </div>
 </form>
 
@@ -328,7 +331,6 @@
                     <th class="ps-4">ORDER ID</th>
                     <th>CUSTOMER</th>
                     <th>TOTAL AMOUNT</th>
-                    <th>PAYMENT METHOD</th>
                     <th>COURIER</th>
                     <th>TRACKING NO.</th>
                     <th>ORDER STATUS</th>
@@ -356,16 +358,6 @@
                             <td class="ps-4 col-id">#ORD-@order.order_id.ToString("D4")</td>
                             <td class="fw-semibold text-dark">@(order.Customer != null ? order.Customer.full_name : "Walk-in Customer")</td>
                             <td class="fw-bold text-dark">₱@order.total_amount.ToString("N0")</td>
-                            <td>
-                                @if (!string.IsNullOrEmpty(order.payment_method) && order.payment_method != "N/A")
-                                {
-                                    <span class="badge bg-light text-dark border">@order.payment_method</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
                             <td class="text-dark">@(string.IsNullOrEmpty(order.courier) ? "—" : order.courier)</td>
                             <td class="text-muted">@(string.IsNullOrEmpty(order.tracking_number) ? "—" : order.tracking_number)</td>
                             <td>
@@ -412,3 +404,8 @@
         </div>
     </div>
 </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin-list-ajax.js" asp-append-version="true"></script>
+}

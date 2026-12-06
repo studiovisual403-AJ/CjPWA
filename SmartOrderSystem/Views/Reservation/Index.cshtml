@@ -82,9 +82,10 @@
 
                         <div class="d-flex gap-2">
                             <a href="/Reservation/Details/@r.ReservationId" class="btn btn-shop-outline-sm flex-fill">View Details</a>
-                            <form asp-action="Cancel" asp-route-id="@r.ReservationId" method="post" class="flex-fill">
+                            <form asp-action="Cancel" asp-route-id="@r.ReservationId" method="post" class="flex-fill"
+                                  data-ui-confirm="Cancel this reservation?">
                                 @Html.AntiForgeryToken()
-                                <button type="submit" class="btn btn-shop-primary-sm w-100" onclick="return confirm('Cancel this reservation?')">Cancel Reservation</button>
+                                <button type="submit" class="btn btn-shop-primary-sm w-100">Cancel Reservation</button>
                             </form>
                         </div>
                     </div>

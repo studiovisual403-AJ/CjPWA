@@ -2,92 +2,123 @@
     'use strict';
 
     const config = document.getElementById('oaConfig');
+    if (!config) return;
+
     const urls = {
         confirm: config.dataset.confirmUrl,
         cancel: config.dataset.cancelUrl,
         paid: config.dataset.paidUrl,
-        notify: config.dataset.notifyUrl
+        notify: config.dataset.notifyUrl,
+        approveReturn: config.dataset.approveReturnUrl,
+        rejectReturn: config.dataset.rejectReturnUrl
     };
 
-    function getToken() {
-        const el = document.querySelector('input[name="__RequestVerificationToken"]');
-        return el ? el.value : '';
+    function statusClass(status) {
+        return String(status || '').toLowerCase().replace(/\s+/g, '-');
     }
 
-    // ===== TOAST =====
-    window.showToast = function (message, type) {
-        type = type || 'success';
-        const icons = { success: 'ti-circle-check', error: 'ti-alert-circle', info: 'ti-info-circle' };
-        const container = document.getElementById('oaToastContainer');
+    function setButtonEnabled(button, enabled) {
+        if (!button) return;
+        button.disabled = !enabled;
+        button.classList.toggle('oa-disabled', !enabled);
+    }
 
-        const toast = document.createElement('div');
-        toast.className = 'oa-toast oa-toast-' + type;
+    function updateOrderStatus(status) {
+        if (!status) return;
 
-        const icon = document.createElement('i');
-        icon.className = 'ti ' + (icons[type] || icons.info);
+        document.querySelectorAll('[data-order-status-badge]').forEach(function (badge) {
+            badge.textContent = status;
+            Array.from(badge.classList).filter(function (name) {
+                return name !== 'oa-status-badge' && name.indexOf('oa-status-') === 0;
+            }).forEach(function (name) { badge.classList.remove(name); });
+            badge.classList.add('oa-status-' + statusClass(status));
+        });
 
-        const text = document.createElement('span');
-        text.textContent = message;
+        const pending = status === 'Pending';
+        const cancellable = pending || status === 'Confirmed' || status === 'Preparing';
+        setButtonEnabled(document.getElementById('oaConfirmButton'), pending);
+        setButtonEnabled(document.getElementById('oaCancelButton'), cancellable);
+        setButtonEnabled(document.getElementById('oaNotifyButton'), !pending && status !== 'Cancelled');
 
-        const close = document.createElement('button');
-        close.type = 'button';
-        close.className = 'oa-toast-close';
-        close.innerHTML = '&times;';
-
-        toast.appendChild(icon);
-        toast.appendChild(text);
-        toast.appendChild(close);
-        container.appendChild(toast);
-
-        requestAnimationFrame(function () { toast.classList.add('oa-toast-show'); });
-
-        function dismiss() {
-            toast.classList.remove('oa-toast-show');
-            setTimeout(function () { toast.remove(); }, 300);
+        const nextStatuses = {
+            Confirmed: 'Preparing',
+            Preparing: 'In Transit',
+            'In Transit': 'Delivered'
+        };
+        const processForm = document.getElementById('processStatusForm');
+        if (processForm) {
+            const nextStatus = nextStatuses[status];
+            processForm.hidden = !nextStatus;
+            if (nextStatus) {
+                document.getElementById('processStatusNext').value = nextStatus;
+                document.getElementById('processStatusSubmit').textContent = 'Move to ' + nextStatus;
+            }
         }
-        close.onclick = dismiss;
-        setTimeout(dismiss, 4000);
-    };
 
-    // ===== GENERIC POST (para sa mga JSON actions) =====
-    async function postAction(url, data, btn, reloadOnSuccess) {
-        if (btn) btn.disabled = true;
+        const returnStatus = document.getElementById('returnStatusValue')?.textContent.trim();
+        const returnResolution = document.getElementById('returnResolutionValue')?.textContent.trim();
+        const paidSection = document.getElementById('markPaidSection');
+        if (paidSection) {
+            paidSection.hidden = status !== 'Delivered' ||
+                returnStatus === 'Requested' ||
+                (returnStatus === 'Approved' && returnResolution === 'Refund');
+        }
+    }
 
+    function updateReturnStatus(status, result) {
+        const returnStatus = document.getElementById('returnStatusValue');
+        if (returnStatus) {
+            returnStatus.textContent = status;
+            returnStatus.className = 'badge ' + (status === 'Approved' ? 'bg-success' : 'bg-danger');
+        }
+
+        const resolution = document.getElementById('returnResolutionValue');
+        if (resolution && result.resolution) resolution.textContent = result.resolution;
+
+        const response = document.getElementById('returnAdminResponseValue');
+        if (response && result.adminResponse) response.textContent = result.adminResponse;
+
+        const badgeClass = status === 'Approved' ? 'bg-success' : 'bg-danger';
+        const badgeText = status === 'Approved'
+            ? 'Return Approved' + (result.resolution ? ' · ' + result.resolution : '')
+            : 'Return Rejected';
+        document.querySelectorAll('[data-return-status-badge]').forEach(function (badge) {
+            badge.textContent = badgeText;
+            badge.className = 'badge oa-status-badge ' + badgeClass;
+        });
+
+        document.querySelectorAll('[data-bs-target="#oaApproveReturnModal"], [data-bs-target="#oaRejectReturnModal"]')
+            .forEach(function (button) { button.hidden = true; });
+        const orderStatus = document.querySelector('[data-order-status-badge]')?.textContent.trim();
+        if (orderStatus) updateOrderStatus(orderStatus);
+    }
+
+    async function postAction(url, data, button) {
+        setLoading(button, true);
         try {
-            const res = await fetch(url, {
+            const response = await uiFetch(url, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'RequestVerificationToken': getToken()
-                },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams(data).toString()
             });
-
-            if (!res.ok) throw new Error('Request failed: ' + res.status);
-
-            const result = await res.json();
-            showToast(result.message, result.success ? 'success' : 'error');
-
-            if (result.success && reloadOnSuccess) {
-                setTimeout(function () { location.reload(); }, 1300);
-                return result; // naka-disable pa rin ang button hanggang mag-reload
-            }
-
-            if (btn) btn.disabled = false;
+            const result = await response.json();
+            if (result.success) showToast(result.message, 'success');
+            else showToast(result.message || 'The action could not be completed.', 'error');
             return result;
-        } catch (e) {
-            showToast('Something went wrong. Please try again.', 'error');
-            if (btn) btn.disabled = false;
+        } catch (error) {
+            if (!error.uiToastShown) showToast(error.message || 'Something went wrong. Please try again.', 'error');
+            return null;
+        } finally {
+            setLoading(button, false);
         }
     }
 
-    // ===== CONFIRM =====
-    window.confirmOrder = function (orderId, btn) {
-        if (!confirm('Confirm this order? Stock will be deducted from inventory.')) return;
-        postAction(urls.confirm, { orderId: orderId }, btn, true);
+    window.confirmOrder = async function (orderId, button) {
+        if (!await uiConfirm('Confirm this order? Stock will be deducted from inventory.')) return;
+        const result = await postAction(urls.confirm, { orderId: orderId }, button);
+        if (result && result.success) updateOrderStatus(result.newStatus);
     };
 
-    // ===== CANCEL (modal) =====
     window.openCancelModal = function () {
         document.getElementById('oaCancelReason').value = '';
         document.getElementById('oaCancelError').classList.add('d-none');
@@ -97,7 +128,7 @@
     window.submitCancelOrder = async function (orderId) {
         const reasonEl = document.getElementById('oaCancelReason');
         const errorEl = document.getElementById('oaCancelError');
-        const submitBtn = document.getElementById('oaCancelSubmit');
+        const submitButton = document.getElementById('oaCancelSubmit');
         const reason = reasonEl.value.trim();
 
         if (!reason) {
@@ -107,21 +138,115 @@
         }
         errorEl.classList.add('d-none');
 
-        const result = await postAction(urls.cancel, { orderId: orderId, reason: reason }, submitBtn, true);
-
+        const result = await postAction(urls.cancel, { orderId: orderId, reason: reason }, submitButton);
         if (result && result.success) {
+            updateOrderStatus(result.newStatus || 'Cancelled');
             bootstrap.Modal.getOrCreateInstance(document.getElementById('oaCancelModal')).hide();
         }
     };
 
-    // ===== MARK AS PAID =====
-    window.markAsPaid = function (orderId, btn) {
-        if (!confirm('Mark this COD order as paid? The order will be set to Completed.')) return;
-        postAction(urls.paid, { orderId: orderId }, btn, true);
+    window.markAsPaid = async function (orderId, button) {
+        if (!await uiConfirm('Mark this COD order as paid? The order will be set to Completed.')) return;
+        const result = await postAction(urls.paid, { orderId: orderId }, button);
+        if (result && result.success) {
+            updateOrderStatus(result.newStatus);
+            const paymentBadge = document.getElementById('paymentStatusBadge');
+            if (paymentBadge) {
+                paymentBadge.textContent = result.paymentStatus || 'Paid';
+                paymentBadge.className = 'badge bg-success text-uppercase';
+            }
+        }
     };
 
-    // ===== NOTIFY CUSTOMER =====
-    window.notifyCustomer = function (orderId, btn) {
-        postAction(urls.notify, { orderId: orderId }, btn, false);
+    window.notifyCustomer = function (orderId, button) {
+        postAction(urls.notify, { orderId: orderId }, button);
     };
+
+    const approveReturnForm = document.getElementById('oaApproveReturnForm');
+    if (approveReturnForm) {
+        approveReturnForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (!approveReturnForm.reportValidity()) return;
+
+            const result = await postAction(urls.approveReturn, {
+                orderId: approveReturnForm.querySelector('[name="orderId"]').value,
+                resolution: approveReturnForm.querySelector('[name="resolution"]').value
+            }, approveReturnForm.querySelector('button[type="submit"]'));
+
+            if (result && result.success) {
+                updateReturnStatus(result.newStatus, result);
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('oaApproveReturnModal')).hide();
+            }
+        });
+    }
+
+    const rejectReturnForm = document.getElementById('oaRejectReturnForm');
+    if (rejectReturnForm) {
+        rejectReturnForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (!rejectReturnForm.reportValidity()) return;
+
+            const result = await postAction(urls.rejectReturn, {
+                orderId: rejectReturnForm.querySelector('[name="orderId"]').value,
+                reason: rejectReturnForm.querySelector('[name="reason"]').value
+            }, rejectReturnForm.querySelector('button[type="submit"]'));
+
+            if (result && result.success) {
+                updateReturnStatus(result.newStatus, result);
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('oaRejectReturnModal')).hide();
+            }
+        });
+    }
+
+    const processForm = document.getElementById('processStatusForm');
+    if (processForm) {
+        processForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (!processForm.reportValidity()) return;
+
+            const button = processForm.querySelector('button[type="submit"]');
+            setLoading(button, true);
+            try {
+                const response = await uiFetch(processForm.action, {
+                    method: 'POST',
+                    body: new FormData(processForm)
+                });
+                const result = await response.json();
+                if (!result.success) {
+                    showToast(result.message || 'The order status could not be updated.', 'error');
+                    return;
+                }
+
+                showToast(result.message, 'success');
+                updateOrderStatus(result.newStatus);
+                const courier = result.courier || processForm.querySelector('[name="courier"]').value;
+                const tracking = result.trackingNumber || processForm.querySelector('[name="trackingNumber"]').value;
+                const logisticsStatus = document.getElementById('logisticsStatus');
+                if (logisticsStatus) {
+                    logisticsStatus.className = 'text-success fw-bold';
+                    logisticsStatus.innerHTML = '<i class="ti ti-truck me-1"></i>';
+                    logisticsStatus.append(document.createTextNode('Dispatched via ' + courier));
+                }
+                const trackingLine = document.getElementById('trackingLine');
+                const trackingValue = document.getElementById('trackingValue');
+                if (trackingLine && trackingValue) {
+                    trackingValue.textContent = tracking;
+                    trackingLine.hidden = !tracking;
+                }
+            } catch (error) {
+                if (!error.uiToastShown) showToast(error.message || 'Unable to update the order.', 'error');
+            } finally {
+                setLoading(button, false);
+            }
+        });
+    }
+
+    const approveReturnFormForValidation = document.getElementById('oaApproveReturnForm');
+    if (approveReturnFormForValidation) {
+        approveReturnFormForValidation.querySelectorAll('button[data-bs-dismiss="modal"]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                approveReturnFormForValidation.reset();
+            });
+        });
+    }
 })();

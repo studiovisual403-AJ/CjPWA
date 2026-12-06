@@ -73,13 +73,12 @@
         setLoading(true);
         try {
             const url = `${window.salesDetailsUrls.data}?${buildQuery(page)}`;
-            const res = await fetch(url, { headers: { Accept: "application/json" } });
-            if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+            const res = await uiFetch(url, { headers: { Accept: "application/json" } });
             const data = await res.json();
             currentData = data;
             renderAll(data);
         } catch (err) {
-            console.error("Failed to load sales report:", err);
+            if (!err.uiToastShown) showToast(err.message || "Failed to load sales report.", "error");
             if (els.txTableBody) {
                 els.txTableBody.innerHTML =
                     `<tr class="sd-tx-empty"><td colspan="9">Couldn't load report data. Please try again.</td></tr>`;
@@ -91,7 +90,13 @@
 
     function setLoading(isLoading) {
         if (els.generateBtn) els.generateBtn.disabled = isLoading;
-        document.getElementById("kpiGrid")?.classList.toggle("sd-loading", isLoading);
+        const kpiGrid = document.getElementById("kpiGrid");
+        const chartGrid = document.querySelector(".sd-charts-grid");
+        const transactionCard = els.txTableBody?.closest(".sd-card");
+        [kpiGrid, chartGrid, transactionCard].filter(Boolean).forEach((element) => {
+            element.setAttribute("aria-busy", String(isLoading));
+            element.classList.toggle("sd-loading", isLoading);
+        });
     }
 
     // ---------- render orchestration ----------
@@ -462,12 +467,12 @@
     function exportCsv() {
         if (!currentData) return;
         const rows = currentData.transactions || [];
-        const header = ["Order ID", "Customer", "Product", "Category", "Qty", "Amount", "Date", "Status", "Payment"];
+        const header = ["Order ID", "Customer", "Product", "Category", "Qty", "Amount", "Date", "Status"];
         const lines = [header.join(",")];
         rows.forEach((t) => {
             const line = [
                 t.orderCode, t.customerName, t.productName, t.category,
-                t.qty, t.amount, dateFmt(t.date), t.status, t.paymentMethod || "",
+                t.qty, t.amount, dateFmt(t.date), t.status,
             ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
             lines.push(line);
         });

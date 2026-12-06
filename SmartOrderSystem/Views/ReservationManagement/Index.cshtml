@@ -148,6 +148,7 @@
 
 @await Html.PartialAsync("~/Views/Shared/_PageHeader.cshtml", ("Reservation Management", "Manage online customer reservations before they are converted into orders."))
 
+<div id="reservationResults" data-admin-results class="admin-ajax-results" aria-live="polite">
 <!-- TOP LIFECYCLE SUMMARY CARDS -->
 <div class="row g-3 mb-4">
     <!-- Pending Reservations -->
@@ -209,7 +210,8 @@
 
 <!-- FILTERS SECTION -->
 <div class="mock-filter-bar p-3 mb-4 shadow-sm">
-    <form method="get" asp-action="Index" class="row g-3 align-items-center">
+    <form method="get" asp-action="Index" class="row g-3 align-items-center"
+          data-admin-list-form data-admin-results-target="#reservationResults" data-admin-search-name="searchString">
         <div class="col-md-5 position-relative">
             <i class="ti ti-search position-absolute top-50 translate-middle-y ms-3 text-muted"></i>
             <input type="text" name="searchString" value="@currentSearch" class="form-control ps-5 py-2 border-light-subtle rounded-3" placeholder="Search reservation ID, customer, product..." />
@@ -217,7 +219,7 @@
 
         <div class="col-md-3">
             <label class="form-label small fw-bold text-muted mb-1">Status</label>
-            <select name="statusFilter" class="form-select border-light-subtle rounded-3 py-2" onchange="this.form.submit()">
+            <select name="statusFilter" class="form-select border-light-subtle rounded-3 py-2">
     <option value="All" selected="@(currentStatus == "All")">All Statuses</option>
     <option value="Pending" selected="@(currentStatus == "Pending")">Pending</option>
     <option value="Approved" selected="@(currentStatus == "Approved")">Approved</option>
@@ -331,7 +333,7 @@
         </span>
 
         <div class="pagination">
-            <a class="page-btn @(pageIndex <= 1 ? "disabled" : "")"
+            <a class="page-btn @(pageIndex <= 1 ? "disabled" : "")" data-admin-page
                asp-action="Index" asp-route-page="@(pageIndex - 1)" asp-route-searchString="@currentSearch" asp-route-statusFilter="@currentStatus" asp-route-reservationDate="@(ViewBag.CurrentReservationDate ?? "")">
                 <i class="ti ti-chevron-left" aria-hidden="true"></i>
                 Previous
@@ -339,14 +341,21 @@
 
             @for (int i = 1; i <= totalPages; i++)
             {
-                <a class="page-num @(i == pageIndex ? "active" : "")"
+                <a class="page-num @(i == pageIndex ? "active" : "")" data-admin-page
                    asp-action="Index" asp-route-page="@i" asp-route-searchString="@currentSearch" asp-route-statusFilter="@currentStatus" asp-route-reservationDate="@(ViewBag.CurrentReservationDate ?? "")">@i</a>
             }
 
-            <a class="page-btn @(pageIndex >= totalPages ? "disabled" : "")"
+            <a class="page-btn @(pageIndex >= totalPages ? "disabled" : "")" data-admin-page
                asp-action="Index" asp-route-page="@(pageIndex + 1)" asp-route-searchString="@currentSearch" asp-route-statusFilter="@currentStatus" asp-route-reservationDate="@(ViewBag.CurrentReservationDate ?? "")">
                 Next
                 <i class="ti ti-chevron-right" aria-hidden="true"></i>
             </a>
         </div>
-    </div>
+</div>
+</div>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin-list-ajax.js" asp-append-version="true"></script>
+    <script src="~/js/reservation-management.js" asp-append-version="true"></script>
+}

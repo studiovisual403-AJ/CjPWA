@@ -1,26 +1,10 @@
-function initProductImageUpload() {
-    const uploadModal = document.getElementById('miUploadModal');
+(function () {
+    'use strict';
 
-    // 1. Modal Elements (Tamang modal IDs)
-    const dropzoneModal = document.getElementById('miDropzoneModal');
-    const fileInputModal = document.getElementById('miFileInputModal');
-    const filePreviewModal = document.getElementById('miFilePreviewModal');
+    let sortableInstance = null;
 
-    // 2. Inline Dropzone Elements
-    const dropzoneInline = document.getElementById('miDropzoneInline');
-    const fileInputInline = document.getElementById('miFileInputInline');
-
-    function openUploadModal() {
-        if (uploadModal) {
-            uploadModal.style.display = 'flex';
-        }
-    }
-
-    function closeUploadModal() {
-        if (!uploadModal) return;
-        uploadModal.style.display = 'none';
-        if (fileInputModal) fileInputModal.value = '';
-        if (filePreviewModal) filePreviewModal.innerHTML = '';
+    function galleryElement() {
+        return document.getElementById('miImageList');
     }
 
     function showPreview(inputElement) {
@@ -28,290 +12,244 @@ function initProductImageUpload() {
 
         const file = inputElement.files[0];
         const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-        const maxSize = 5 * 1024 * 1024;
-
         if (!allowedTypes.includes(file.type)) {
-            alert(`${file.name} is not a supported image format.`);
+            showToast(file.name + ' is not a supported image format.', 'warning');
             inputElement.value = '';
             return;
         }
-        if (file.size > maxSize) {
-            alert(`${file.name} exceeds the maximum size of 5MB.`);
+        if (file.size > 5 * 1024 * 1024) {
+            showToast(file.name + ' exceeds the maximum size of 5MB.', 'warning');
             inputElement.value = '';
             return;
         }
 
         const reader = new FileReader();
-        reader.onload = function (e) {
+        reader.onload = function (event) {
             const dropzone = inputElement.closest('.mi-dropzone');
-            const previewImg = dropzone ? dropzone.querySelector('#mi-image-preview') : null;
-            const placeholder = dropzone ? dropzone.querySelector('#mi-upload-placeholder') : null;
-            const fileNameDisplay = dropzone ? dropzone.querySelector('#mi-file-name-display') : null;
-            const imageActions = dropzone ? dropzone.querySelector('#mi-image-actions') : null;
-
-            if (previewImg) {
-                previewImg.src = e.target.result;
-                previewImg.style.display = 'block';
+            const preview = dropzone && dropzone.querySelector('#mi-image-preview');
+            const placeholder = dropzone && dropzone.querySelector('#mi-upload-placeholder');
+            const fileName = dropzone && dropzone.querySelector('#mi-file-name-display');
+            const actions = dropzone && dropzone.querySelector('#mi-image-actions');
+            if (preview) {
+                preview.src = event.target.result;
+                preview.style.display = 'block';
             }
-            if (placeholder) {
-                placeholder.style.display = 'none';
+            if (placeholder) placeholder.style.display = 'none';
+            if (fileName) {
+                fileName.textContent = file.name;
+                fileName.style.display = 'block';
             }
-            if (fileNameDisplay) {
-                fileNameDisplay.textContent = '✔ ' + file.name;
-                fileNameDisplay.style.display = 'block';
-            }
-            if (imageActions) {
-                imageActions.style.display = 'flex';
-            }
+            if (actions) actions.style.display = 'flex';
         };
         reader.readAsDataURL(file);
     }
 
-    // --- SETUP PARA SA MODAL DROPZONE (Isang maayos na listener lang) ---
-    if (dropzoneModal && fileInputModal) {
-        dropzoneModal.addEventListener('click', function(e) {
-            // Huwag buksan ang file explorer kung ang pinindot ay ang buttons o actions container
-            if (e.target.closest('#mi-image-actions') || e.target.closest('button')) {
-                return;
-            }
-            fileInputModal.click();
-        });
+    async function refreshGallery() {
+        const currentGallery = galleryElement();
+        if (!currentGallery) return;
 
-        fileInputModal.addEventListener('click', (e) => e.stopPropagation());
-
-        fileInputModal.addEventListener('change', function() {
-            showPreview(fileInputModal);
+        const response = await uiFetch(currentGallery.dataset.galleryUrl, {
+            headers: { Accept: 'text/html' }
         });
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const updatedGallery = page.getElementById('miImageList');
+        const updatedSummary = page.querySelector('.mi-product-thumb');
+        if (!updatedGallery) throw new Error('The updated product image gallery could not be loaded.');
+
+        currentGallery.innerHTML = updatedGallery.innerHTML;
+        const currentSummary = document.querySelector('.mi-product-thumb');
+        if (currentSummary && updatedSummary) currentSummary.innerHTML = updatedSummary.innerHTML;
+        const currentCount = document.getElementById('miImageCount');
+        const updatedCount = page.getElementById('miImageCount');
+        if (currentCount && updatedCount) currentCount.textContent = updatedCount.textContent;
+        initSortable();
     }
 
-    // --- SETUP PARA SA INLINE DROPZONE ---
-    if (dropzoneInline && fileInputInline) {
-        dropzoneInline.addEventListener('click', (e) => {
-            if (!e.target.closest('label') && !e.target.closest('input')) {
-                fileInputInline.click();
-            }
-        });
-
-        fileInputInline.addEventListener('click', (e) => e.stopPropagation());
-
-        fileInputInline.addEventListener('change', function () {
-            if (fileInputInline.files.length > 0) {
-                this.closest('form').submit();
-            }
-        });
+    async function postMutation(url, body, message) {
+        const response = await uiFetch(url, { method: 'POST', body: body });
+        let result = {};
+        if (response.headers.get('content-type')?.includes('application/json')) result = await response.json();
+        if (result.success === false) throw new Error(result.message || message);
+        await refreshGallery();
+        showToast(result.message || message, 'success');
     }
 
-    // Modal Form Submit Validation
-    const modalForm = document.querySelector('#miUploadModal form');
-    if (modalForm && fileInputModal) {
-        modalForm.addEventListener('submit', function (e) {
-            if (fileInputModal.files.length === 0) {
-                e.preventDefault();
-                alert('Please select at least one image to upload.');
-            }
-        });
-    }
-
-    // --- OTHER ACTIONS (Set Cover, Delete, Replace, Rename) ---
-    document.querySelectorAll('.mi-set-cover-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const imageId = this.dataset.imageId;
-            const shoeId = this.dataset.shoeId;
-            const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
-            const token = tokenInput ? tokenInput.value : '';
-
-            fetch('/Product/SetAsCover', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `imageId=${imageId}&shoeId=${shoeId}&__RequestVerificationToken=${encodeURIComponent(token)}`
-            }).then(res => {
-                if (res.ok) location.reload();
-                else alert('Unable to set the cover image.');
-            });
-        });
-    });
-
-    document.querySelectorAll('.mi-delete-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
-            if (!confirm('Delete this image? This cannot be undone.')) return;
-
-            const imageId = this.dataset.imageId;
-            const shoeId = this.dataset.shoeId;
-            const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
-            const token = tokenInput ? tokenInput.value : '';
-
-            fetch('/Product/DeleteImage', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `imageId=${imageId}&shoeId=${shoeId}&__RequestVerificationToken=${encodeURIComponent(token)}`
-            }).then(res => {
-                if (res.ok) location.reload();
-                else alert('Unable to delete the image.');
-            });
-        });
-    });
-
-    // ===============================
-    // Replace Image
-    // ===============================
-
-    // Step 1: clicking the "Replace" button opens that image's hidden file input
-    document.querySelectorAll('.replace-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const imageId = this.dataset.imageId;
-            const input = document.getElementById(`replace-${imageId}`);
-            if (input) {
-                input.click();
-            } else {
-                console.warn(`Replace input not found for image ${imageId}`);
-            }
-        });
-    });
-
-    // Step 2: once a file is chosen, upload it via AJAX
-    document.querySelectorAll('.mi-replace-input').forEach(input => {
-        input.addEventListener('change', function () {
-            if (this.files.length === 0) return;
-
-            const file = this.files[0];
-            const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-            const maxSize = 5 * 1024 * 1024;
-
-            if (!allowedTypes.includes(file.type)) {
-                alert(`${file.name} is not a supported image format.`);
-                this.value = '';
-                return;
-            }
-            if (file.size > maxSize) {
-                alert(`${file.name} exceeds the maximum size of 5MB.`);
-                this.value = '';
-                return;
-            }
-
-            const imageId = this.dataset.imageId;
-
-            const formData = new FormData();
-            formData.append("imageId", imageId);
-            formData.append("imageFile", file);
-
-            const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
-            if (tokenInput) {
-                formData.append("__RequestVerificationToken", tokenInput.value);
-            }
-
-            fetch('/Product/ReplaceImage', {
-                method: 'POST',
-                body: formData
-            })
-            .then(res => {
-                if (res.ok) {
-                    location.reload();
-                } else {
-                    alert("Unable to replace the image.");
+    function initSortable() {
+        const list = galleryElement();
+        if (!list || typeof Sortable === 'undefined') return;
+        if (sortableInstance) sortableInstance.destroy();
+        sortableInstance = new Sortable(list, {
+            animation: 150,
+            handle: '.mi-drag-handle',
+            onEnd: async function () {
+                const orderedImageIds = Array.from(list.querySelectorAll('.mi-image-card-item'))
+                    .map(function (card) { return Number(card.dataset.imageId); });
+                try {
+                    const response = await uiFetch('/Product/ReorderImages', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            shoeId: Number(list.dataset.shoeId),
+                            orderedImageIds: orderedImageIds
+                        })
+                    });
+                    const result = await response.json();
+                    if (!result.success) throw new Error(result.message || 'Image order could not be saved.');
+                    showToast(result.message || 'Image order saved.', 'success');
+                } catch (error) {
+                    if (!error.uiToastShown) showToast(error.message || 'Image order could not be saved.', 'error');
+                    await refreshGallery();
                 }
-            })
-            .catch(() => alert("Something went wrong while replacing the image."));
+            }
         });
-    });
-
-    window.miOpenUploadModal = openUploadModal;
-    window.miCloseUploadModal = closeUploadModal;
-}
-
-// --- GLOBAL BUTTON FUNCTIONS (Para maabot ng HTML onclick) ---
-window.miChangeImage = function(event) {
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
     }
-    const fileInput = document.getElementById('miFileInputModal');
-    if (fileInput) fileInput.click();
-};
 
-window.miRemoveImage = function(event) {
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (typeof event.stopImmediatePropagation === 'function') {
-            event.stopImmediatePropagation();
+    window.miOpenUploadModal = function () {
+        const modal = document.getElementById('miUploadModal');
+        if (modal) modal.style.display = 'flex';
+    };
+
+    window.miCloseUploadModal = function () {
+        const modal = document.getElementById('miUploadModal');
+        if (modal) modal.style.display = 'none';
+        const form = modal && modal.querySelector('form');
+        if (form) form.reset();
+        const preview = document.getElementById('mi-image-preview');
+        const placeholder = document.getElementById('mi-upload-placeholder');
+        const fileName = document.getElementById('mi-file-name-display');
+        const actions = document.getElementById('mi-image-actions');
+        if (preview) {
+            preview.src = '';
+            preview.style.display = 'none';
         }
-    }
+        if (placeholder) placeholder.style.display = 'block';
+        if (fileName) fileName.style.display = 'none';
+        if (actions) actions.style.display = 'none';
+    };
 
-    const fileInput = document.getElementById('miFileInputModal');
-    const dropzone = fileInput ? fileInput.closest('.mi-dropzone, .drag-drop-zone') : null;
+    window.miChangeImage = function (event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        document.getElementById('miFileInputModal')?.click();
+    };
 
-    if (fileInput) fileInput.value = ''; // I-clear ang file input
+    window.miRemoveImage = function (event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        window.miCloseUploadModal();
+    };
 
-    const previewImg = dropzone ? dropzone.querySelector('#mi-image-preview') : null;
-    const placeholder = dropzone ? dropzone.querySelector('#mi-upload-placeholder') : null;
-    const fileNameDisplay = dropzone ? dropzone.querySelector('#mi-file-name-display') : null;
-    const imageActions = dropzone ? dropzone.querySelector('#mi-image-actions') : null;
-
-    if (previewImg) {
-        previewImg.src = '';
-        previewImg.style.display = 'none';
-    }
-    if (placeholder) {
-        placeholder.style.display = 'block';
-    }
-    if (fileNameDisplay) {
-        fileNameDisplay.innerHTML = '';
-        fileNameDisplay.style.display = 'none';
-    }
-    if (imageActions) {
-        imageActions.style.display = 'none'; // Mawawala ang buttons pag niremove, babalik pag nag-upload ulit
-    }
-};
-
-window.saveFileName = function(imageId, newFileName) {
-    const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
-    const token = tokenInput ? tokenInput.value : '';
-
-    fetch('/Product/UpdateImageName', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `imageId=${imageId}&newFileName=${encodeURIComponent(newFileName)}&__RequestVerificationToken=${encodeURIComponent(token)}`
-    }).then(res => res.json())
-      .then(data => {
-          if (!data.success) alert('Unable to update the filename.');
-      });
-};
-
-// Initializer execution
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initProductImageUpload);
-} else {
-    initProductImageUpload();
-}
-
-const miImageListEl = document.getElementById('miImageList');
-if (miImageListEl && typeof Sortable !== 'undefined') {
-    new Sortable(miImageListEl, {
-        animation: 150,
-        handle: '.mi-drag-handle',
-        onEnd: function () {
-            const order = [];
-
-            document.querySelectorAll('.mi-image-card-item').forEach(function (card, index) {
-                order.push(Number(card.dataset.imageId));
-            });
-
-            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
-            fetch('/Product/ReorderImages', {
+    window.saveFileName = async function (imageId, newFileName) {
+        try {
+            const body = new URLSearchParams({ imageId: imageId, newFileName: newFileName });
+            const response = await uiFetch('/Product/UpdateImageName', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'RequestVerificationToken': token
-                },
-                body: JSON.stringify({
-                    shoeId: Number(miImageListEl.dataset.shoeId),
-                    orderedImageIds: order
-                })
-            })
-            .then(res => {
-                if (res.ok) location.reload();
-                else alert('Unable to save the image order.');
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body.toString()
             });
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message || 'Unable to update the filename.');
+            showToast('Filename updated.', 'success');
+        } catch (error) {
+            if (!error.uiToastShown) showToast(error.message || 'Unable to update the filename.', 'error');
+        }
+    };
+
+    document.addEventListener('change', function (event) {
+        if (event.target.id === 'miFileInputModal') showPreview(event.target);
+
+        const radio = event.target.closest('.mi-set-cover-btn');
+        if (radio) {
+            const body = new URLSearchParams({
+                imageId: radio.dataset.imageId,
+                shoeId: radio.dataset.shoeId
+            });
+            postMutation('/Product/SetAsCover', body.toString(), 'Cover image updated successfully.')
+                .catch(function (error) {
+                    if (!error.uiToastShown) showToast(error.message || 'Cover image could not be updated.', 'error');
+                });
+        }
+
+        const replaceInput = event.target.closest('.mi-replace-input');
+        if (replaceInput && replaceInput.files.length) {
+            const file = replaceInput.files[0];
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+                showToast('Choose a JPG, PNG, or WEBP image under 5MB.', 'warning');
+                replaceInput.value = '';
+                return;
+            }
+            const body = new FormData();
+            body.append('imageId', replaceInput.dataset.imageId);
+            body.append('imageFile', file);
+            postMutation('/Product/ReplaceImage', body, 'Product image replaced successfully.')
+                .catch(function (error) {
+                    if (!error.uiToastShown) showToast(error.message || 'Product image could not be replaced.', 'error');
+                });
         }
     });
-}
+
+    document.addEventListener('click', async function (event) {
+        const replaceButton = event.target.closest('.replace-btn');
+        if (replaceButton) {
+            document.getElementById('replace-' + replaceButton.dataset.imageId)?.click();
+            return;
+        }
+
+        const deleteButton = event.target.closest('.mi-delete-btn');
+        if (!deleteButton || !await uiConfirm('Delete this image? This cannot be undone.')) return;
+
+        const body = new URLSearchParams({ imageId: deleteButton.dataset.imageId });
+        postMutation('/Product/DeleteImage', body.toString(), 'Image deleted successfully.')
+            .catch(function (error) {
+                if (!error.uiToastShown) showToast(error.message || 'Image could not be deleted.', 'error');
+            });
+    });
+
+    const uploadForm = document.querySelector('#miUploadModal form');
+    const dropzone = document.getElementById('miDropzoneModal');
+    const uploadInput = document.getElementById('miFileInputModal');
+    if (dropzone && uploadInput) {
+        dropzone.addEventListener('click', function (event) {
+            if (event.target.closest('button')) return;
+            uploadInput.click();
+        });
+        uploadInput.addEventListener('click', function (event) {
+            event.stopPropagation();
+        });
+    }
+
+    if (uploadForm) {
+        uploadForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const input = document.getElementById('miFileInputModal');
+            if (!input.files.length) {
+                showToast('Please select at least one image to upload.', 'warning');
+                return;
+            }
+
+            const button = uploadForm.querySelector('button[type="submit"]');
+            setLoading(button, true);
+            try {
+                const response = await uiFetch(uploadForm.action, {
+                    method: 'POST',
+                    body: new FormData(uploadForm)
+                });
+                const result = await response.json();
+                if (!result.success) throw new Error(result.message || 'Product images could not be uploaded.');
+                await refreshGallery();
+                showToast(result.message || 'Product images uploaded successfully.', 'success');
+                window.miCloseUploadModal();
+            } catch (error) {
+                if (!error.uiToastShown) showToast(error.message || 'Product images could not be uploaded.', 'error');
+            } finally {
+                setLoading(button, false);
+            }
+        });
+    }
+
+    initSortable();
+})();

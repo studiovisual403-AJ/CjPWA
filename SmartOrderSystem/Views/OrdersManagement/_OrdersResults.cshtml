@@ -1,0 +1,92 @@
+@model IEnumerable<SmartOrderSystem.Models.Order>
+@{
+    var pageIndex = ViewBag.PageIndex ?? 1;
+    var totalPages = ViewBag.TotalPages ?? 1;
+    var currentSearch = ViewBag.CurrentSearch as string ?? "";
+    var currentStatus = ViewBag.CurrentStatus as string ?? "All";
+}
+
+<div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-3 mb-4">
+    <div class="col"><div class="status-box-card p-3 d-flex align-items-center h-100"><div class="icon-dark-square text-warning me-3"><i class="ti ti-shopping-cart"></i></div><div><span class="text-muted d-block small fw-bold text-uppercase order-summary-label">PENDING ORDERS</span><h4 class="fw-bold mb-0 text-dark mt-0.5" data-order-count="Pending">@(ViewBag.PendingCount ?? 0)</h4></div></div></div>
+    <div class="col"><div class="status-box-card p-3 d-flex align-items-center h-100"><div class="icon-dark-square text-primary me-3"><i class="ti ti-package"></i></div><div><span class="text-muted d-block small fw-bold text-uppercase order-summary-label">CONFIRMED ORDERS</span><h4 class="fw-bold mb-0 text-dark mt-0.5" data-order-count="Confirmed">@(ViewBag.ConfirmedCount ?? 0)</h4></div></div></div>
+    <div class="col"><div class="status-box-card p-3 d-flex align-items-center h-100"><div class="icon-dark-square text-info me-3"><i class="ti ti-truck"></i></div><div><span class="text-muted d-block small fw-bold text-uppercase order-summary-label">IN TRANSIT</span><h4 class="fw-bold mb-0 text-dark mt-0.5" data-order-count="In Transit">@(ViewBag.InTransitCount ?? 0)</h4></div></div></div>
+    <div class="col"><div class="status-box-card p-3 d-flex align-items-center h-100"><div class="icon-dark-square text-success me-3"><i class="ti ti-circle-check"></i></div><div><span class="text-muted d-block small fw-bold text-uppercase order-summary-label">DELIVERED ORDERS</span><h4 class="fw-bold mb-0 text-dark mt-0.5" data-order-count="Delivered">@(ViewBag.DeliveredCount ?? 0)</h4></div></div></div>
+    <div class="col"><div class="status-box-card p-3 d-flex align-items-center h-100"><div class="icon-dark-square text-danger me-3"><i class="ti ti-circle-x"></i></div><div><span class="text-muted d-block small fw-bold text-uppercase order-summary-label">CANCELLED ORDERS</span><h4 class="fw-bold mb-0 text-dark mt-0.5" data-order-count="Cancelled">@(ViewBag.CancelledCount ?? 0)</h4></div></div></div>
+</div>
+
+<form asp-action="Index" method="get" data-admin-list-form data-admin-results-target="#ordersResults"
+      data-admin-page-key="pageNumber" data-admin-search-name="searchString">
+    <div class="filter-section border-0 shadow-sm">
+        @await Html.PartialAsync("~/Views/Shared/_SearchField.cshtml", ("searchString", currentSearch, "Search order ID, customer, product...", "search-wrapper", "search-input", "ti ti-search", false))
+        <select name="statusFilter" class="filter-select border">
+            <option value="All" selected="@(currentStatus == "All")">All Statuses</option>
+            <option value="Pending" selected="@(currentStatus == "Pending")">Pending</option>
+            <option value="Confirmed" selected="@(currentStatus == "Confirmed")">Confirmed</option>
+            <option value="Preparing" selected="@(currentStatus == "Preparing")">Preparing</option>
+            <option value="In Transit" selected="@(currentStatus == "In Transit")">In Transit</option>
+            <option value="Delivered" selected="@(currentStatus == "Delivered")">Delivered</option>
+            <option value="Cancelled" selected="@(currentStatus == "Cancelled")">Cancelled</option>
+        </select>
+        <button type="submit" class="btn btn-outline-secondary"><i class="ti ti-filter me-1"></i>Filter</button>
+    </div>
+</form>
+
+<div class="panel mb-5">
+    <div class="table-responsive">
+        <table class="orders-table">
+            <thead>
+                <tr>
+                    <th class="ps-4">ORDER ID</th><th>CUSTOMER</th><th>TOTAL AMOUNT</th>
+                    <th>COURIER</th><th>TRACKING NO.</th><th>ORDER STATUS</th><th>DATE ORDERED</th><th class="pe-4 text-end">ACTIONS</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Any())
+                {
+                    foreach (var order in Model)
+                    {
+                        string badgeColorClass = (order.status?.Trim().ToLower()) switch
+                        {
+                            "pending" => "badge-pending",
+                            "confirmed" => "badge-confirmed",
+                            "preparing" => "badge-preparing",
+                            "in transit" => "badge-in-transit",
+                            "delivered" => "badge-delivered",
+                            "cancelled" => "badge-cancelled",
+                            _ => "bg-secondary text-white"
+                        };
+                        <tr data-order-row="@order.order_id">
+                            <td class="ps-4 col-id">#ORD-@order.order_id.ToString("D4")</td>
+                            <td class="fw-semibold text-dark">@(order.Customer != null ? order.Customer.full_name : "Walk-in Customer")</td>
+                            <td class="fw-bold text-dark">₱@order.total_amount.ToString("N0")</td>
+                            <td class="text-dark">@(string.IsNullOrEmpty(order.courier) ? "—" : order.courier)</td>
+                            <td class="text-muted">@(string.IsNullOrEmpty(order.tracking_number) ? "—" : order.tracking_number)</td>
+                            <td>@await Html.PartialAsync("~/Views/Shared/_StatusBadge.cshtml", (order.status ?? "UNKNOWN", badgeColorClass, "text-uppercase rounded-2 px-2 py-1", "font-size:0.7rem;"))</td>
+                            <td class="text-secondary small">@order.order_date.ToString("MMM dd, yyyy hh:mm tt")</td>
+                            <td class="pe-4 text-end"><a asp-action="Details" asp-route-id="@order.order_id" class="btn-view-details"><i class="ti ti-eye"></i> View Details</a></td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    @await Html.PartialAsync("~/Views/Shared/_EmptyState.cshtml", ("No orders found", "Try adjusting your filters or search keyword.", "ti ti-package-off", 8))
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="catalog-footer">
+        <span class="catalog-count">Showing @Model.Count() of @(ViewBag.TotalOrders ?? 0) orders</span>
+        <div class="pagination">
+            <a class="page-btn @(pageIndex <= 1 ? "disabled" : "")" data-admin-page
+               asp-action="Index" asp-route-pageNumber="@(pageIndex - 1)" asp-route-searchString="@currentSearch" asp-route-statusFilter="@currentStatus">Previous</a>
+            @for (int i = 1; i <= totalPages; i++)
+            {
+                <a class="page-num @(i == pageIndex ? "active" : "")" data-admin-page
+                   asp-action="Index" asp-route-pageNumber="@i" asp-route-searchString="@currentSearch" asp-route-statusFilter="@currentStatus">@i</a>
+            }
+            <a class="page-btn @(pageIndex >= totalPages ? "disabled" : "")" data-admin-page
+               asp-action="Index" asp-route-pageNumber="@(pageIndex + 1)" asp-route-searchString="@currentSearch" asp-route-statusFilter="@currentStatus">Next</a>
+        </div>
+    </div>
+</div>

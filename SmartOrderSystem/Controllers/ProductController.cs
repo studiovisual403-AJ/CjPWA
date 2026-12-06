@@ -33,7 +33,10 @@ namespace SmartOrderSystem.Controllers
         private static readonly string[] Categories = { "Running", "Basketball", "Casual", "Lifestyle" };
         private static readonly string[] ProductStatuses = { "Active", "Inactive" };
 
-        public async Task<IActionResult> Index(string search = "", int page = 1)
+        private bool IsAjaxRequest()
+            => string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
+        public async Task<IActionResult> Index(string search = "", string category = "", string status = "", int page = 1)
         {
             const int pageSize = 10;
             page = Math.Max(1, page);
@@ -41,6 +44,10 @@ namespace SmartOrderSystem.Controllers
             var query = _context.ShoeCatalogs.AsQueryable();
             if (!string.IsNullOrWhiteSpace(search))
                 query = query.Where(p => p.brand.Contains(search) || p.model_name.Contains(search));
+            if (!string.IsNullOrWhiteSpace(category))
+                query = query.Where(p => p.category == category);
+            if (!string.IsNullOrWhiteSpace(status))
+                query = query.Where(p => p.status == status);
 
             var totalCount = await query.CountAsync();
             var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
@@ -54,10 +61,48 @@ namespace SmartOrderSystem.Controllers
                 .ToListAsync();
 
             ViewData["Search"] = search;
+            ViewData["Category"] = category;
+            ViewData["Status"] = status;
+            ViewData["Categories"] = Categories;
+            ViewData["Statuses"] = ProductStatuses;
             ViewData["CurrentPage"] = page;
             ViewData["TotalPages"] = totalPages;
             ViewData["TotalCount"] = totalCount;
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return PartialView("_CatalogResults", products);
             return View(products);
+        }
+
+        public async Task<IActionResult> Promotions(string search = "", string status = "", int page = 1)
+        {
+            const int pageSize = 10;
+            var query = _context.ProductPromotions.Include(promotion => promotion.Shoe).AsQueryable();
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                query = query.Where(promotion =>
+                    promotion.campaign_name.Contains(search) ||
+                    (promotion.Shoe != null &&
+                     (promotion.Shoe.brand.Contains(search) || promotion.Shoe.model_name.Contains(search))));
+            }
+            if (!string.IsNullOrWhiteSpace(status))
+                query = query.Where(promotion => promotion.status == status);
+
+            var totalCount = await query.CountAsync();
+            var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+            page = Math.Clamp(page, 1, totalPages);
+            var promotions = await query.OrderByDescending(promotion => promotion.promotion_id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            ViewData["Search"] = search;
+            ViewData["Status"] = status;
+            ViewData["CurrentPage"] = page;
+            ViewData["TotalPages"] = totalPages;
+            ViewData["TotalCount"] = totalCount;
+            if (IsAjaxRequest())
+                return PartialView("_PromotionResults", promotions);
+            return View(promotions);
         }
 
         [HttpGet]
@@ -121,7 +166,8 @@ namespace SmartOrderSystem.Controllers
                     });
                 }
 
-                foreach (var stock in model.SizesWithStocks)
+                var stocks = (model.SizesWithStocks ?? new Dictionary<int, int>()).Where(s => s.Value > 0);
+                foreach (var stock in stocks)
                 {
                     _context.ShoeInventories.Add(new ShoeInventory
                     {
@@ -143,6 +189,7 @@ namespace SmartOrderSystem.Controllers
                         shoeId: product.shoe_id);
                 }
 
+                TempData["Success"] = "Product added successfully.";
                 return RedirectToAction(nameof(Index));
             }
             catch
@@ -226,6 +273,8 @@ namespace SmartOrderSystem.Controllers
             var validation = ValidateUploadFiles(imageFiles);
             if (!validation.IsValid)
             {
+                if (IsAjaxRequest())
+                    return BadRequest(new { success = false, message = validation.ErrorMessage });
                 TempData["Error"] = validation.ErrorMessage;
                 return RedirectToAction(nameof(ManageImages), new { id = shoeId });
             }
@@ -264,6 +313,8 @@ namespace SmartOrderSystem.Controllers
                         .FirstOrDefaultAsync() ?? savedPaths[0];
 
                 await _context.SaveChangesAsync();
+                if (IsAjaxRequest())
+                    return Json(new { success = true, shoeId, message = "Product images uploaded successfully." });
                 return RedirectToAction(nameof(ManageImages), new { id = shoeId });
             }
             catch
@@ -278,7 +329,8 @@ namespace SmartOrderSystem.Controllers
         public async Task<IActionResult> ReplaceImage(int imageId, IFormFile imageFile)
         {
             var validation = ValidateUploadFiles(new[] { imageFile });
-            if (!validation.IsValid) return BadRequest(validation.ErrorMessage);
+            if (!validation.IsValid)
+                return BadRequest(new { success = false, message = validation.ErrorMessage });
 
             var image = await _context.ProductImages.FindAsync(imageId);
             if (image == null) return NotFound();
@@ -299,7 +351,7 @@ namespace SmartOrderSystem.Controllers
             {
                 await _context.SaveChangesAsync();
                 DeletePhysicalFile(oldPath);
-                return Ok();
+                return Json(new { success = true, message = "Product image replaced successfully." });
             }
             catch
             {
@@ -314,13 +366,13 @@ namespace SmartOrderSystem.Controllers
         {
             var images = await _context.ProductImages.Where(i => i.ShoeCatalogId == shoeId).ToListAsync();
             var selected = images.FirstOrDefault(i => i.Id == imageId);
-            if (selected == null) return BadRequest("The image does not belong to this product.");
+            if (selected == null) return BadRequest(new { success = false, message = "The image does not belong to this product." });
 
             foreach (var image in images) image.IsCover = image.Id == selected.Id;
             var product = await _context.ShoeCatalogs.FindAsync(shoeId);
             if (product != null) product.image_path = selected.FilePath;
             await _context.SaveChangesAsync();
-            return Ok();
+            return Json(new { success = true, shoeId, imageId, message = "Cover image updated successfully." });
         }
 
         [HttpPost]
@@ -356,7 +408,7 @@ namespace SmartOrderSystem.Controllers
                 }
             }
 
-            return Ok();
+            return Json(new { success = true, shoeId = productId, imageId, message = "Image deleted successfully." });
         }
 
         [HttpPost]
@@ -366,11 +418,11 @@ namespace SmartOrderSystem.Controllers
             var image = await _context.ProductImages.FindAsync(imageId);
             if (image == null) return NotFound();
             if (string.IsNullOrWhiteSpace(newFileName) || newFileName.Length > 255)
-                return BadRequest("A valid filename is required.");
+                return BadRequest(new { success = false, message = "A valid filename is required." });
 
             var safeFileName = Path.GetFileName(newFileName.Trim());
             if (string.IsNullOrWhiteSpace(safeFileName))
-                return BadRequest("A valid filename is required.");
+                return BadRequest(new { success = false, message = "A valid filename is required." });
 
             image.FileName = safeFileName;
             await _context.SaveChangesAsync();
@@ -382,15 +434,15 @@ namespace SmartOrderSystem.Controllers
         public async Task<IActionResult> ReorderImages([FromBody] ReorderImagesModel? model)
         {
             if (model == null || model.ShoeId <= 0 || model.OrderedImageIds == null || model.OrderedImageIds.Count == 0)
-                return BadRequest("A valid image order is required.");
+                return BadRequest(new { success = false, message = "A valid image order is required." });
 
             var requestedIds = model.OrderedImageIds.ToHashSet();
             if (requestedIds.Count != model.OrderedImageIds.Count)
-                return BadRequest("Duplicate image IDs are not allowed.");
+                return BadRequest(new { success = false, message = "Duplicate image IDs are not allowed." });
 
             var images = await _context.ProductImages.Where(i => i.ShoeCatalogId == model.ShoeId).ToListAsync();
             if (images.Count != requestedIds.Count || images.Any(i => !requestedIds.Contains(i.Id)))
-                return BadRequest("All images must belong to the selected product.");
+                return BadRequest(new { success = false, message = "All images must belong to the selected product." });
 
             var imageById = images.ToDictionary(i => i.Id);
             for (var index = 0; index < model.OrderedImageIds.Count; index++)
@@ -401,15 +453,16 @@ namespace SmartOrderSystem.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Promotion(int id)
+        public async Task<IActionResult> Promotion(int id, int? promotionId = null)
         {
             var product = await _context.ShoeCatalogs.FindAsync(id);
             if (product == null) return NotFound();
 
-            var promotion = await _context.ProductPromotions
-                .Where(p => p.shoe_id == id)
-                .OrderByDescending(p => p.promotion_id)
-                .FirstOrDefaultAsync();
+            var promotions = _context.ProductPromotions.Where(p => p.shoe_id == id);
+            var promotion = promotionId.HasValue
+                ? await promotions.FirstOrDefaultAsync(p => p.promotion_id == promotionId.Value)
+                : await promotions.OrderByDescending(p => p.promotion_id).FirstOrDefaultAsync();
+            if (promotionId.HasValue && promotion == null) return NotFound();
             ViewData["Product"] = product;
             ViewData["RecipientCount"] = await _promotionMailer.CountRecipientsAsync();
 
@@ -561,8 +614,25 @@ namespace SmartOrderSystem.Controllers
 
         private void ValidateInitialStock(Dictionary<int, int>? stocks)
         {
-            if (stocks != null && stocks.Any(s => s.Key < 36 || s.Key > 45 || s.Value < 0))
-                ModelState.AddModelError(nameof(AddProductViewModel.SizesWithStocks), "Sizes must be 36 to 45 and stock cannot be negative.");
+            if (stocks == null || !stocks.Any())
+            {
+                ModelState.AddModelError(nameof(AddProductViewModel.SizesWithStocks),
+                    "Please enter the initial stock for at least one size.");
+                return;
+            }
+
+            if (stocks.Any(s => s.Key < 36 || s.Key > 45 || s.Value < 0))
+            {
+                ModelState.AddModelError(nameof(AddProductViewModel.SizesWithStocks),
+                    "Sizes must be 36 to 45 and stock cannot be negative.");
+                return;
+            }
+
+            if (stocks.Values.Sum() <= 0)
+            {
+                ModelState.AddModelError(nameof(AddProductViewModel.SizesWithStocks),
+                    "Initial stock cannot be zero. Enter a quantity for at least one size.");
+            }
         }
 
         private async Task<string> SaveUploadedFileAsync(IFormFile file, string folder, string publicPrefix)

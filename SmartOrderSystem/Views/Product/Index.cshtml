@@ -7,14 +7,23 @@
     var currentPage = (int)(ViewData["CurrentPage"] ?? 1);
     var totalPages = (int)(ViewData["TotalPages"] ?? 1);
     var totalCount = (int)(ViewData["TotalCount"] ?? 0);
+    var category = ViewData["Category"] as string ?? "";
+    var status = ViewData["Status"] as string ?? "";
+    var categories = ViewData["Categories"] as string[] ?? Array.Empty<string>();
+    var statuses = ViewData["Statuses"] as string[] ?? Array.Empty<string>();
 }
 
 <div class="catalog-toolbar">
     <p class="catalog-subtitle">Manage shoe models, brands, and pricing</p>
-    <a asp-action="Create" class="btn-primary">
-        <i class="ti ti-plus" aria-hidden="true"></i>
-        Add new product
-    </a>
+    <div class="d-flex gap-2">
+        <a asp-action="Promotions" class="btn-primary">
+            <i class="ti ti-speakerphone" aria-hidden="true"></i> Promotions
+        </a>
+        <a asp-action="Create" class="btn-primary">
+            <i class="ti ti-plus" aria-hidden="true"></i>
+            Add new product
+        </a>
+    </div>
 </div>
 
 @if (TempData["Success"] != null)
@@ -35,10 +44,27 @@
 
 <div class="catalog-card">
 
-    <form method="get" asp-action="Index" class="catalog-search-bar">
+    <form method="get" asp-action="Index" class="catalog-search-bar"
+          data-admin-list-form data-admin-results-target="#productResults" data-admin-search-name="search">
         @await Html.PartialAsync("~/Views/Shared/_SearchField.cshtml", ("search", search, "Search by brand or model...", "search-input-wrap", "search-input", "ti ti-search", false))
+        <select name="category" class="form-select" aria-label="Filter by category">
+            <option value="">All categories</option>
+            @foreach (var value in categories)
+            {
+                <option value="@value" selected="@(category == value)">@value</option>
+            }
+        </select>
+        <select name="status" class="form-select" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            @foreach (var value in statuses)
+            {
+                <option value="@value" selected="@(status == value)">@value</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-outline-secondary"><i class="ti ti-filter me-1"></i>Filter</button>
     </form>
 
+    <div id="productResults" data-admin-results class="admin-ajax-results" aria-live="polite">
     <div class="table-scroll">
         <table class="catalog-table">
             <thead>
@@ -137,7 +163,7 @@
 
         <div class="pagination">
             <a class="page-btn @(currentPage <= 1 ? "disabled" : "")"
-               asp-action="Index" asp-route-search="@search" asp-route-page="@(currentPage - 1)">
+               data-admin-page asp-action="Index" asp-route-search="@search" asp-route-category="@category" asp-route-status="@status" asp-route-page="@(currentPage - 1)">
                 <i class="ti ti-chevron-left" aria-hidden="true"></i>
                 Previous
             </a>
@@ -145,19 +171,25 @@
             @for (int i = 1; i <= totalPages; i++)
             {
                 <a class="page-num @(i == currentPage ? "active" : "")"
-                   asp-action="Index" asp-route-search="@search" asp-route-page="@i">@i</a>
+                   data-admin-page asp-action="Index" asp-route-search="@search" asp-route-category="@category" asp-route-status="@status" asp-route-page="@i">@i</a>
             }
 
             <a class="page-btn @(currentPage >= totalPages ? "disabled" : "")"
-               asp-action="Index" asp-route-search="@search" asp-route-page="@(currentPage + 1)">
+               data-admin-page asp-action="Index" asp-route-search="@search" asp-route-category="@category" asp-route-status="@status" asp-route-page="@(currentPage + 1)">
                 Next
                 <i class="ti ti-chevron-right" aria-hidden="true"></i>
             </a>
         </div>
     </div>
 
+    </div>
+
 </div>
 
 @section Styles {
     <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <script src="~/js/admin-list-ajax.js" asp-append-version="true"></script>
 }

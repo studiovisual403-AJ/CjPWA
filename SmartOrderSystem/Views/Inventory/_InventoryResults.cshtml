@@ -1,0 +1,54 @@
+@model SmartOrderSystem.ViewModels.InventoryDashboardViewModel
+
+<div class="table-responsive">
+    <table class="table inventory-table align-middle">
+        <thead>
+            <tr>
+                <th class="text-start ps-3">PRODUCT</th>
+                <th class="text-start">SKU</th>
+                @foreach (var size in Model.SizeColumns)
+                {
+                    <th class="text-center">@size.ToString("G29")</th>
+                }
+                <th class="text-center pe-3">ACTIONS</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model.MatrixRows)
+            {
+                <tr data-inventory-product="@row.Sku">
+                    <td class="text-start product-name ps-3">@row.ModelName</td>
+                    <td class="text-start product-sku">@row.Sku</td>
+                    @foreach (var size in Model.SizeColumns)
+                    {
+                        var qty = row.StockBySize.ContainsKey(size) && row.StockBySize[size].HasValue
+                            ? row.StockBySize[size].Value
+                            : 0;
+                        var stockClass = qty == 0 ? "stock-out" : (qty <= 5 ? "stock-low" : "stock-ok");
+                        <td class="text-center"><span class="stock-pill @stockClass" data-inventory-size="@size.ToString("G29")">@qty</span></td>
+                    }
+                    <td class="text-center pe-3">
+                        <button type="button" class="btn-inventory-restock" data-bs-toggle="modal" data-bs-target="#restockModal"
+                                data-product-name="@row.ModelName" data-product-sku="@row.Sku">
+                            <i class="ti ti-package-import"></i> Restock
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<div class="catalog-footer">
+    <span class="catalog-count">Showing @(Model.MatrixRows?.Count ?? 0) of @Model.TotalProducts products</span>
+    <div class="pagination">
+        <a class="page-btn @(Model.CurrentPage <= 1 ? "disabled" : "")" data-admin-page
+           asp-action="Index" asp-route-page="@(Model.CurrentPage - 1)" asp-route-search="@ViewBag.Search" asp-route-stockFilter="@ViewBag.StockFilter">Previous</a>
+        @for (int i = 1; i <= Model.TotalPages; i++)
+        {
+            <a class="page-num @(i == Model.CurrentPage ? "active" : "")" data-admin-page
+               asp-action="Index" asp-route-page="@i" asp-route-search="@ViewBag.Search" asp-route-stockFilter="@ViewBag.StockFilter">@i</a>
+        }
+        <a class="page-btn @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")" data-admin-page
+           asp-action="Index" asp-route-page="@(Model.CurrentPage + 1)" asp-route-search="@ViewBag.Search" asp-route-stockFilter="@ViewBag.StockFilter">Next</a>
+    </div>
+</div>

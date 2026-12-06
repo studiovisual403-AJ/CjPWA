@@ -7,51 +7,85 @@ namespace SmartOrderSystem.Helpers
         public const string ServiceProvince = "Misamis Oriental";
         private const string FreeBarangay = "bugo";
 
-        // Cagayan de Oro: malapit sa Bugo
-        private static readonly HashSet<string> CdoNearBarangays = new(StringComparer.OrdinalIgnoreCase)
+        private const decimal CourierFlatFee = 180m;
+
+        private static readonly Dictionary<string, decimal> CdoBarangayFees = new(StringComparer.OrdinalIgnoreCase)
         {
-            "puerto", "agusan", "gusa", "camaman-an", "carmen",
-            "kauswagan", "macasandig", "nazareth", "lapasan", "balulang"
+            ["bugo"] = 0m,
+            ["puerto"] = 45m,
+            ["agusan"] = 53m,
+            ["tablon"] = 77m,
+            ["balubal"] = 85m,
+            ["cugman"] = 101m,
+            ["f s catanico"] = 109m,
+            ["gusa"] = 125m,
+            ["lapasan"] = 141m,
+            ["camaman-an"] = 149m,
+            ["consolacion"] = 157m,
+            ["macabalan"] = 157m,
+            ["nazareth"] = 157m,
+            ["puntod"] = 157m,
+            ["carmen"] = 173m,
+            ["kauswagan"] = 173m,
+            ["macasandig"] = 173m,
+            ["bayabas"] = 181m,
+            ["bonbon"] = 181m,
+            ["patag"] = 189m,
+            ["balulang"] = 197m,
+            ["indahag"] = 197m,
+            ["bulua"] = 205m,
+            ["canito-an"] = 205m,
+            ["iponan"] = 213m,
+            ["pagatpat"] = 221m,
+            ["lumbia"] = 237m,
+            ["san simon"] = 245m,
+            ["baikingon"] = 250m,
+            ["bayanga"] = 250m,
+            ["besigan"] = 250m,
+            ["dansolihon"] = 250m,
+            ["mambuaya"] = 250m,
+            ["pagalungan"] = 250m,
+            ["pigsag-an"] = 250m,
+            ["taglimao"] = 250m,
+            ["tagpangi"] = 250m,
+            ["tignapoloan"] = 250m,
+            ["tuburan"] = 250m,
+            ["tumpagon"] = 250m
         };
 
-        private const decimal CdoNearFee = 80m;   // CDO, malapit sa Bugo
-        private const decimal CdoFarFee = 100m;   // CDO, ibang barangay
+        private const decimal CdoPoblacionDefaultFee = 165m;
 
         private static readonly Dictionary<string, decimal> MunicipalityFees = new(StringComparer.OrdinalIgnoreCase)
         {
-            // 15-25 km
-            ["tagoloan"] = 150m,
-            ["opol"] = 150m,
-            ["villanueva"] = 150m,
+            ["tagoloan"] = 69m,
+            ["villanueva"] = 117m,
 
-            // 25-45 km
-            ["jasaan"] = 200m,
-            ["claveria"] = 200m,
-            ["balingasag"] = 200m,
-            ["el salvador"] = 200m,
-            ["laguindingan"] = 200m,
-            ["alubijid"] = 200m,
-            ["gitagum"] = 200m,
-            ["initao"] = 200m,
-            ["libertad"] = 200m,
-            ["lugait"] = 200m,
-            ["manticao"] = 200m,
-            ["naawan"] = 200m,
-
-            // malalayo
-            ["gingoog"] = 250m,
-            ["medina"] = 250m,
-            ["talisayan"] = 250m,
-            ["magsaysay"] = 250m,
-            ["balingoan"] = 250m,
-            ["binuangan"] = 250m,
-            ["kinoguitan"] = 250m,
-            ["sugbongcogon"] = 250m,
-            ["salay"] = 250m,
-            ["lagonglong"] = 250m
+            ["alubijid"] = CourierFlatFee,
+            ["balingasag"] = CourierFlatFee,
+            ["balingoan"] = CourierFlatFee,
+            ["binuangan"] = CourierFlatFee,
+            ["claveria"] = CourierFlatFee,
+            ["el salvador"] = CourierFlatFee,
+            ["gingoog"] = CourierFlatFee,
+            ["gitagum"] = CourierFlatFee,
+            ["initao"] = CourierFlatFee,
+            ["jasaan"] = CourierFlatFee,
+            ["kinoguitan"] = CourierFlatFee,
+            ["lagonglong"] = CourierFlatFee,
+            ["laguindingan"] = CourierFlatFee,
+            ["libertad"] = CourierFlatFee,
+            ["lugait"] = CourierFlatFee,
+            ["magsaysay"] = CourierFlatFee,
+            ["manticao"] = CourierFlatFee,
+            ["medina"] = CourierFlatFee,
+            ["naawan"] = CourierFlatFee,
+            ["opol"] = CourierFlatFee,
+            ["salay"] = CourierFlatFee,
+            ["sugbongcogon"] = CourierFlatFee,
+            ["talisayan"] = CourierFlatFee
         };
 
-        private const decimal DefaultMisOrFee = 250m; // ibang lugar sa Misamis Oriental
+        private const decimal DefaultMisOrFee = CourierFlatFee;
 
         private static string Normalize(string? value)
         {
@@ -69,13 +103,8 @@ namespace SmartOrderSystem.Helpers
         private static bool IsCagayanDeOro(string normalizedCity) =>
             normalizedCity is "cagayan de oro" or "cdo";
 
-        public static bool IsServiceable(string? province, string? city)
-        {
-            var p = Normalize(province);
-            if (p == "misamis oriental") return true;
-            if (string.IsNullOrEmpty(p)) return IsCagayanDeOro(Normalize(city));
-            return p == "cagayan de oro" && IsCagayanDeOro(Normalize(city));
-        }
+        public static bool IsServiceable(string? province, string? city) =>
+            Normalize(province) == "misamis oriental";
 
         public static decimal CalculateShipping(ShippingDestination? destination)
         {
@@ -85,10 +114,12 @@ namespace SmartOrderSystem.Helpers
             var city = Normalize(destination.City);
             var barangay = Normalize(destination.Barangay);
 
-            if (IsCagayanDeOro(city) || IsCagayanDeOro(Normalize(destination.Province)))
+            if (IsCagayanDeOro(city))
             {
                 if (barangay == FreeBarangay) return 0m;
-                return CdoNearBarangays.Contains(barangay) ? CdoNearFee : CdoFarFee;
+
+                var cdoFee = CdoBarangayFees.TryGetValue(barangay, out var f) ? f : CdoPoblacionDefaultFee;
+                return Math.Min(cdoFee, CourierFlatFee); // hindi lalampas sa courier rate
             }
 
             return MunicipalityFees.TryGetValue(city, out var fee) ? fee : DefaultMisOrFee;

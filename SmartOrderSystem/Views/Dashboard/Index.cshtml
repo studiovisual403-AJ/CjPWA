@@ -14,12 +14,12 @@
     </div>
 
 @* ── Stats Cards ── *@
-<div class="stats-grid">
+<div class="stats-grid" id="dashboardKpis" data-summary-url="@Url.Action("Summary")" aria-live="polite">
     <!-- Active Reservations -->
     <div class="stat-card">
         <div class="stat-icon green"><i class="ti ti-calendar-check"></i></div> <!-- Added -filled -->
         <div class="stat-badge pos">Live data</div>
-        <div class="stat-num">@ViewBag.ActiveReservations</div>
+        <div class="stat-num" id="dashboardActiveReservations">@ViewBag.ActiveReservations</div>
         <div class="stat-label">ACTIVE RESERVATIONS</div>
         <div class="stat-sub">Today's overview</div>
     </div>
@@ -28,7 +28,7 @@
     <div class="stat-card alert-card">
         <div class="stat-icon red"><i class="ti ti-package-off"></i></div> <!-- Added -filled -->
         <div class="stat-badge neg">Live data</div>
-        <div class="stat-num">@ViewBag.OutOfStockCount</div>
+        <div class="stat-num" id="dashboardOutOfStock">@ViewBag.OutOfStockCount</div>
         <div class="stat-label">OUT OF STOCK ALERTS</div>
         <div class="stat-sub">Inventory watch</div>
     </div>
@@ -37,17 +37,18 @@
     <div class="stat-card">
         <div class="stat-icon dark"><i class="ti ti-cash-banknote"></i></div> <!-- Added -filled -->
         <div class="stat-badge pos">Completed orders</div>
-        <div class="stat-num">₱@ViewBag.TotalMonthlySales?.ToString("N0")</div>
+        <div class="stat-num" id="dashboardMonthlySales">₱@ViewBag.TotalMonthlySales?.ToString("N0")</div>
         <div class="stat-label">TOTAL MONTHLY SALES</div>
-        <div class="stat-sub">@ViewBag.SalesMonth</div>
+        <div class="stat-sub" id="dashboardSalesMonth">@ViewBag.SalesMonth</div>
     </div>
 
     <div class="stat-card">
         <div class="stat-icon dark"><i class="ti ti-shopping-bag"></i></div>
-        <div class="stat-num">@ViewBag.TotalProducts</div>
+        <div class="stat-num" id="dashboardTotalProducts">@ViewBag.TotalProducts</div>
         <div class="stat-label">TOTAL PRODUCTS</div>
         <div class="stat-sub">Catalog count</div>
     </div>
+
 </div>
 
 @* ── Bottom Panels ── *@
@@ -88,6 +89,7 @@
             <a href="/OrdersManagement/Index">View all orders
             <span class="arrow">→</span></a>
         </div>
+
     </div>
 
     <!-- Critical Stock Panel -->
@@ -116,3 +118,7 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/dashboard-kpis.js" asp-append-version="true"></script>
+}

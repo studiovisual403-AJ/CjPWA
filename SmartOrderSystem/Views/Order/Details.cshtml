@@ -13,6 +13,25 @@
     bool canRate = Is("Delivered");
     bool canCancel = Is("Pending") || Is("Confirmed");
     bool cancelClosed = Is("Preparing") || Is("In Transit");
+    bool returnApproved = string.Equals(Model.ReturnStatus, "Approved", StringComparison.OrdinalIgnoreCase);
+    bool returnRejected = string.Equals(Model.ReturnStatus, "Rejected", StringComparison.OrdinalIgnoreCase);
+    var returnStatus = Model.ReturnStatus?.Trim() ?? "";
+    string? returnBadgeText = returnStatus.ToLowerInvariant() switch
+    {
+        "requested" => "Return Requested",
+        "approved" => string.IsNullOrEmpty(Model.ReturnResolution)
+            ? "Return Approved"
+            : $"Return Approved · {Model.ReturnResolution}",
+        "rejected" => "Return Rejected",
+        _ => null
+    };
+    string? returnBadgeClass = returnStatus.ToLowerInvariant() switch
+    {
+        "requested" => "bg-warning text-dark",
+        "approved" => "bg-success",
+        "rejected" => "bg-danger",
+        _ => null
+    };
 
     int completed = status.ToLowerInvariant() switch
     {
@@ -64,6 +83,10 @@
                 <i class="ti ti-copy"></i>
             </button>
             <span class="badge rounded-pill @badgeClass px-3 py-2">@Model.Status</span>
+            @if (returnBadgeText != null)
+            {
+                <span class="badge rounded-pill @returnBadgeClass px-3 py-2">@returnBadgeText</span>
+            }
         </div>
         <div class="text-muted small mt-1">Placed on @Model.OrderDate.ToString("MMMM dd, yyyy 'at' hh:mm tt")</div>
     </div>
@@ -200,6 +223,31 @@
                         </button>
                         <div class="text-muted small mt-2">Orders can't be cancelled once they're being prepared.</div>
                     }
+
+                    @if (Model.CanRequestReturn)
+                    {
+                        <button type="button" class="od-return mt-4"
+                                onclick="document.getElementById('odReturnDialog').showModal()">
+                            <i class="ti ti-package-export"></i> Return order
+                        </button>
+                    }
+                    else if (!string.IsNullOrEmpty(Model.ReturnStatus))
+                    {
+                        <div class="mt-4">
+                            <div class="mb-2">
+                                <span class="badge @(returnApproved ? "bg-success" : returnRejected ? "bg-danger" : "bg-warning text-dark")">@Model.ReturnStatus</span>
+                            </div>
+                            <div class="small"><strong>Reason:</strong> @Model.ReturnReason</div>
+                            @if (returnApproved)
+                            {
+                                <div class="small mt-1"><strong>Resolution:</strong> @Model.ReturnResolution</div>
+                            }
+                            @if (returnRejected)
+                            {
+                                <div class="small mt-1"><strong>Admin response:</strong> @Model.ReturnAdminResponse</div>
+                            }
+                        </div>
+                    }
                 </div>
             </div>
         </div>
@@ -217,14 +265,11 @@
 
             <select id="odCancelReason" name="reason" class="form-select form-select-sm" required>
                 <option value="">Reason for cancelling</option>
-                <option value="Changed my mind">Changed my mind</option>
-                <option value="Ordered by mistake">Ordered by mistake</option>
-                <option value="Other">Other</option>
+                @foreach (var reason in SmartOrderSystem.Controllers.OrderController.CancelReasons)
+                {
+                    <option value="@reason">@reason</option>
+                }
             </select>
-            <div id="odOtherReasonWrap" class="mt-2" hidden>
-                <input id="odOtherReason" name="otherReason" class="form-control form-control-sm"
-                       maxlength="200" placeholder="Tell us why" disabled />
-            </div>
 
             <div class="d-flex justify-content-end gap-2 mt-4">
                 <button type="button" class="btn btn-outline-secondary btn-sm"
@@ -237,20 +282,54 @@
     </dialog>
 }
 
+@if (Model.CanRequestReturn)
+{
+    <dialog id="odReturnDialog" class="od-modal od-return-dialog">
+        <form asp-action="RequestReturn" method="post">
+            <input type="hidden" name="id" value="@Model.OrderId" />
+            <h5 class="fw-bold mb-1">Request a return</h5>
+            <p class="text-muted small mb-3">@Model.DisplayOrderId</p>
+
+            <div class="od-return-policy mb-3">
+                @await Html.PartialAsync("_ReturnPolicy")
+            </div>
+
+            <label for="odReturnReason" class="form-label small fw-semibold">Reason for return</label>
+            <select id="odReturnReason" name="reason" class="form-select form-select-sm" required>
+                <option value="">Select a reason</option>
+                @foreach (var reason in SmartOrderSystem.Helpers.ReturnPolicy.Reasons)
+                {
+                    var isExpired = reason.WindowDays.HasValue &&
+                        !SmartOrderSystem.Helpers.ReturnPolicy.IsWithinWindow(reason.Name, Model.DeliveredAt, SmartOrderSystem.Helpers.PhTime.Now);
+                    if (isExpired)
+                    {
+                        <option value="@reason.Name" disabled>@reason.Name (@reason.WindowDays-day return period has ended)</option>
+                    }
+                    else
+                    {
+                        <option value="@reason.Name">@reason.Name</option>
+                    }
+                }
+            </select>
+
+            <div class="form-check mt-3">
+                <input type="checkbox" class="form-check-input" id="odReturnPolicyAccepted" required />
+                <label class="form-check-label small" for="odReturnPolicyAccepted">I have read the return policy and my shoes are unused with box and tags intact</label>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        onclick="document.getElementById('odReturnDialog').close()">
+                    Close
+                </button>
+                <button type="submit" class="btn btn-primary btn-sm">Submit return request</button>
+            </div>
+        </form>
+    </dialog>
+}
+
 @section Scripts {
     <script>
-        const cancelReason = document.getElementById('odCancelReason');
-        if (cancelReason) {
-            const otherReasonWrap = document.getElementById('odOtherReasonWrap');
-            const otherReason = document.getElementById('odOtherReason');
-            cancelReason.addEventListener('change', function () {
-                const isOther = cancelReason.value === 'Other';
-                otherReasonWrap.hidden = !isOther;
-                otherReason.disabled = !isOther;
-                otherReason.required = isOther;
-            });
-        }
-
         document.querySelectorAll('.order-rating-form').forEach(function (form) {
             form.querySelectorAll('.rating-star').forEach(function (star) {
                 star.addEventListener('click', async function () {

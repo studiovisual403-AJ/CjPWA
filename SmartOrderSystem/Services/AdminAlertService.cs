@@ -95,6 +95,25 @@ namespace SmartOrderSystem.Services
                 })
                 .ToList();
 
+            var pendingReturnQuery = _context.OrderReturns
+                .AsNoTracking()
+                .Where(returnRequest => returnRequest.status == "Requested");
+            var pendingReturnCount = await pendingReturnQuery.CountAsync();
+            var pendingReturns = await (
+                from returnRequest in pendingReturnQuery
+                join customer in _context.Customers.AsNoTracking()
+                    on returnRequest.customer_id equals customer.customer_id
+                orderby returnRequest.requested_at, returnRequest.return_id
+                select new PendingReturnAlertDto
+                {
+                    OrderId = returnRequest.order_id,
+                    CustomerName = customer.full_name,
+                    Reason = returnRequest.reason,
+                    RequestedAt = returnRequest.requested_at
+                })
+                .Take(TopItemLimit)
+                .ToListAsync();
+
             var cancelledOrderQuery = _context.Orders
                 .AsNoTracking()
                 .Where(o => o.status == AdminAlertStatuses.Cancelled &&
@@ -142,6 +161,8 @@ namespace SmartOrderSystem.Services
                 PendingOrders = pendingOrders,
                 PendingReservationCount = pendingReservationCount,
                 PendingReservations = pendingReservations,
+                PendingReturnCount = pendingReturnCount,
+                PendingReturns = pendingReturns,
                 CancellationCount = cancellationCount,
                 RecentCancellations = recentCancellations,
                 RopAlertCount = ropAlerts.Count,

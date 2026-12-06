@@ -1,0 +1,65 @@
+@model List<SmartOrderSystem.Models.ProductPromotion>
+@{
+    var search = ViewData["Search"] as string ?? "";
+    var status = ViewData["Status"] as string ?? "";
+    var currentPage = (int)(ViewData["CurrentPage"] ?? 1);
+    var totalPages = (int)(ViewData["TotalPages"] ?? 1);
+    var totalCount = (int)(ViewData["TotalCount"] ?? 0);
+}
+
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Campaign</th>
+                <th>Product</th>
+                <th>Discount</th>
+                <th>Period</th>
+                <th>Status</th>
+                <th class="text-end">Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (!Model.Any())
+            {
+                <tr><td colspan="6" class="text-center text-muted py-4">No promotions match these filters.</td></tr>
+            }
+            @foreach (var promotion in Model)
+            {
+                <tr>
+                    <td class="fw-semibold">@promotion.campaign_name</td>
+                    <td>@promotion.Shoe?.brand @promotion.Shoe?.model_name</td>
+                    <td>@promotion.discount_percentage.ToString("0.##")%</td>
+                    <td>@promotion.start_date.ToString("MMM d, yyyy") – @promotion.end_date.ToString("MMM d, yyyy")</td>
+                    <td>
+                        <span class="badge @(promotion.status == "Active" ? "bg-success" : "bg-secondary")">@promotion.status</span>
+                    </td>
+                    <td class="text-end">
+                        @if (promotion.Shoe != null)
+                        {
+                            <a asp-action="Promotion" asp-route-id="@promotion.shoe_id" asp-route-promotionId="@promotion.promotion_id"
+                               class="btn btn-sm btn-outline-primary">Edit</a>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <small class="text-muted">Showing @Model.Count of @totalCount promotions</small>
+    <nav aria-label="Promotion pages">
+        <div class="pagination mb-0">
+            <a class="page-link @(currentPage <= 1 ? "disabled" : "")" data-admin-page
+               asp-action="Promotions" asp-route-page="@(currentPage - 1)" asp-route-search="@search" asp-route-status="@status">Previous</a>
+            @for (int pageNumber = 1; pageNumber <= totalPages; pageNumber++)
+            {
+                <a class="page-link @(currentPage == pageNumber ? "active" : "")" data-admin-page
+                   asp-action="Promotions" asp-route-page="@pageNumber" asp-route-search="@search" asp-route-status="@status">@pageNumber</a>
+            }
+            <a class="page-link @(currentPage >= totalPages ? "disabled" : "")" data-admin-page
+               asp-action="Promotions" asp-route-page="@(currentPage + 1)" asp-route-search="@search" asp-route-status="@status">Next</a>
+        </div>
+    </nav>
+</div>

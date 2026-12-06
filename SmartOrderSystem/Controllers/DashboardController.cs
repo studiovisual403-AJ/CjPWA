@@ -84,5 +84,29 @@ namespace SmartOrderSystem.Controllers
 
             return View();
         }
+
+        [HttpGet]
+        public async Task<IActionResult> Summary()
+        {
+            var now = PhTime.Now;
+            var monthStart = new DateTime(now.Year, now.Month, 1);
+            var nextMonthStart = monthStart.AddMonths(1);
+            var totalMonthlySales = await _context.OrderItems
+                .Where(item => item.Order!.status == "Completed" &&
+                               item.Order.order_date >= monthStart &&
+                               item.Order.order_date < nextMonthStart)
+                .SumAsync(item => (decimal?)(item.quantity * item.item_price)) ?? 0;
+
+            return Json(new
+            {
+                activeReservations = await _context.Reservations.CountAsync(reservation =>
+                    (reservation.status == "Pending" || reservation.status == "Approved") &&
+                    (!reservation.expires_at.HasValue || reservation.expires_at > now)),
+                outOfStockCount = await _context.ShoeInventories.CountAsync(inventory => inventory.quantity_in_stock == 0),
+                totalMonthlySales,
+                totalProducts = await _context.ShoeCatalogs.CountAsync(),
+                salesMonth = now.ToString("MMMM yyyy")
+            });
+        }
     }
 }

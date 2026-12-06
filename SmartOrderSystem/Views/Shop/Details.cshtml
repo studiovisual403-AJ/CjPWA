@@ -55,7 +55,7 @@
             </div>
 
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="fw-semibold">Select Size (PH)</span>
+                <span class="fw-semibold">Select Size (EU)</span>
                 <a href="#" class="small text-danger text-decoration-none" data-bs-toggle="modal" data-bs-target="#sizeGuideModal">
                     <i class="ti ti-ruler-2"></i> Size Guide
                 </a>
@@ -111,32 +111,75 @@
 </div>
 
 <!-- SIZE GUIDE MODAL -->
+@{
+    // Nike published men's/women's footwear charts: women's US = men's US + 1.5.
+    // Foot lengths agree with adidas within about 0.1 cm.
+    // EU 37 is not a Nike size (36.5 and 37.5 are), so it shows the range between them.
+    var sizeGuideRows = new[]
+    {
+        new { EuSize = "36",  UsMale = "4",     UsFemale = "5.5",   FootLength = "22.0" },
+        new { EuSize = "37*", UsMale = "4.5–5", UsFemale = "6–6.5", FootLength = "22.4–22.9" },
+        new { EuSize = "38",  UsMale = "5.5",   UsFemale = "7",     FootLength = "23.3" },
+        new { EuSize = "39",  UsMale = "6.5",   UsFemale = "8",     FootLength = "24.1" },
+        new { EuSize = "40",  UsMale = "7",     UsFemale = "8.5",   FootLength = "24.5" },
+        new { EuSize = "41",  UsMale = "8",     UsFemale = "9.5",   FootLength = "25.4" },
+        new { EuSize = "42",  UsMale = "8.5",   UsFemale = "10",    FootLength = "25.8" },
+        new { EuSize = "43",  UsMale = "9.5",   UsFemale = "11",    FootLength = "26.7" },
+        new { EuSize = "44",  UsMale = "10",    UsFemale = "11.5",  FootLength = "27.1" },
+        new { EuSize = "45",  UsMale = "11",    UsFemale = "12.5",  FootLength = "27.9" }
+    };
+}
 <div class="modal fade" id="sizeGuideModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Size Guide (PH)</h5>
+                <h5 class="modal-title fw-bold">Size Guide</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <table class="table table-sm">
-                    <thead>
-                        <tr>
-                            <th>Size (PH)</th>
-                            <th>Foot Length (cm)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var s in Model.Sizes)
-                        {
-                            <tr>
-                                <td>@s.Size.ToString("0.#")</td>
-                                <td>@(s.Cm.HasValue ? s.Cm.Value.ToString("0.0") + " cm" : "-")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-                <p class="small text-muted mb-0">Tip: Measure your foot length from the heel to the big toe using a ruler or measuring tape for the most accurate fit.</p>
+                <ul class="nav nav-pills nav-fill mb-3" id="sizeGuideTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="male-size-tab" data-bs-toggle="pill" data-bs-target="#male-size-guide" type="button" role="tab" aria-controls="male-size-guide" aria-selected="true">Male</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="female-size-tab" data-bs-toggle="pill" data-bs-target="#female-size-guide" type="button" role="tab" aria-controls="female-size-guide" aria-selected="false">Female</button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="male-size-guide" role="tabpanel" aria-labelledby="male-size-tab" tabindex="0">
+                        <div class="table-responsive">
+                            <table class="table table-sm text-center">
+                                <thead>
+                                    <tr><th>EU Size</th><th>US Men's</th><th>Foot Length (cm)</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var size in sizeGuideRows)
+                                    {
+                                        <tr><td>@size.EuSize</td><td>@size.UsMale</td><td>@size.FootLength</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="female-size-guide" role="tabpanel" aria-labelledby="female-size-tab" tabindex="0">
+                        <div class="table-responsive">
+                            <table class="table table-sm text-center">
+                                <thead>
+                                    <tr><th>EU Size</th><th>US Women's</th><th>Foot Length (cm)</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var size in sizeGuideRows)
+                                    {
+                                        <tr><td>@size.EuSize</td><td>@size.UsFemale</td><td>@size.FootLength</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <p class="small text-muted mb-2">*EU 37 falls between two half sizes, so a range is shown.</p>
+                <p class="small text-muted mb-2">Based on Nike sizing. Women's sizes can differ by brand: Nike women's is 1.5 above men's, adidas women's is 1 above men's.</p>
+                <p class="small text-muted mb-0"><strong>How to measure:</strong> Stand on paper with your heel against a wall. Mark the tip of your longest toe and measure the distance in centimeters. Use the longer measurement if your feet differ in length.</p>
             </div>
         </div>
     </div>
@@ -145,35 +188,6 @@
 <script>
     let selectedStock = 0;
     let selectedSize = null;
-
-    function showToast(type, message) {
-        let toast = document.getElementById('shopToast');
-
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'shopToast';
-            toast.className = 'shop-toast';
-            document.body.appendChild(toast);
-        }
-
-        toast.className = `shop-toast show ${type || 'success'}`;
-        toast.innerHTML = `
-            <div class="d-flex align-items-center justify-content-between gap-3">
-                <span>${message}</span>
-                <button type="button" class="shop-toast-close" aria-label="Dismiss">×</button>
-            </div>
-        `;
-
-        const closeButton = toast.querySelector('.shop-toast-close');
-        if (closeButton) {
-            closeButton.addEventListener('click', () => toast.classList.remove('show'));
-        }
-
-        clearTimeout(toast.hideTimer);
-        toast.hideTimer = setTimeout(() => {
-            toast.classList.remove('show');
-        }, 2800);
-    }
 
     function updateCartBadge(count) {
         const badge = document.getElementById('cartBadge') || document.querySelector('.cart-badge');
@@ -213,7 +227,7 @@
 
     function prepareReservation() {
         if (!selectedSize) {
-            showToast('warning', 'Please select a size first.');
+            showToast('Please select a size first.', 'warning');
             return false;
         }
 
@@ -229,7 +243,7 @@
 
     function proceedToOrder() {
         if (!selectedSize) {
-            showToast('warning', 'Please select a size first.');
+            showToast('Please select a size first.', 'warning');
             return;
         }
 
@@ -242,13 +256,13 @@
 
     async function addToCart() {
         if (!selectedSize) {
-            showToast('warning', 'Please select a size first.');
+            showToast('Please select a size first.', 'warning');
             return;
         }
 
         const selectedBox = document.querySelector('.size-box.active');
         if (!selectedBox) {
-            showToast('warning', 'Please select a size first.');
+            showToast('Please select a size first.', 'warning');
             return;
         }
 
@@ -261,7 +275,7 @@
         formData.append('quantity', qty);
 
         try {
-            const res = await fetch('/Cart/AddToCart', {
+            const res = await uiFetch('/Cart/AddToCart', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
@@ -279,13 +293,15 @@
 
             if (data.success) {
                 updateCartBadge(data.cartCount);
-                showToast('success', 'Added to cart!');
+                showToast('Added to cart!', 'success');
                 return;
             }
 
-            showToast('error', data.message || 'Unable to add to cart.');
+            showToast(data.message || 'Unable to add to cart.', 'error');
         } catch (error) {
-            showToast('error', 'Unable to add to cart right now.');
+            if (!error.uiToastShown) {
+                showToast('Unable to add to cart right now.', 'error');
+            }
         }
     }
 </script>

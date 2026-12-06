@@ -40,14 +40,15 @@
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
+    @await Html.PartialAsync("_UiOverlays")
 
     <!-- ANNOUNCEMENT BAR -->
     <div class="shop-announce-bar">
         <div class="shop-container d-flex justify-content-between align-items-center">
             <span><i class="ti ti-truck-delivery me-1"></i>Free shipping within Bugo, CDO</span>
             <div class="d-flex gap-3">
-                <a href="#" id="installBtn" class="text-white text-decoration-none small">
-                    <i class="ti ti-device-mobile me-1"></i>Install App
+                <a href="#" class="text-white text-decoration-none small" data-bs-toggle="modal" data-bs-target="#installAppModal">
+                    <i class="ti ti-download me-1"></i>Install App
                 </a>
             </div>
         </div>
@@ -60,9 +61,9 @@
                 <span class="logo-cj-part">CJ</span> <span class="logo-shoes-part">SHOES</span>
             </a>
 
-            <form class="flex-grow-1 position-relative" method="get" asp-controller="Shop" asp-action="Products">
+            <form class="flex-grow-1 position-relative" method="get" asp-controller="Shop" asp-action="Products" id="shopSearchForm">
                 <i class="ti ti-search position-absolute top-50 translate-middle-y ms-3 text-muted"></i>
-                <input type="search" name="searchString" value="@Context.Request.Query["searchString"]" class="form-control ps-5 shop-search" placeholder="Search for shoes, categories or brands..." />
+                <input type="search" name="searchString" id="shopSearchInput" value="@Context.Request.Query["searchString"]" class="form-control ps-5 shop-search" placeholder="Search for shoes, categories or brands..." />
             </form>
 
             <div class="d-flex align-items-center gap-4 shop-nav-icons">
@@ -165,13 +166,6 @@
 
                 <a asp-controller="Order" asp-action="Index"
                    class="@(currentController == "Order" ? "active" : "")">Orders</a>
-
-                <a asp-controller="Shop" asp-action="About"
-                   class="@(currentController == "Shop" && currentAction == "About" ? "active" : "")">About Us</a>
-
-                <a asp-controller="Shop" asp-action="Contact"
-                   class="@(currentController == "Shop" && currentAction == "Contact" ? "active" : "")">Contact</a>
-            </div>
         </nav>
     </header>
 
@@ -202,12 +196,14 @@
                 <div class="col-md-3">
                     <h6 class="text-white fw-bold mb-3">Quick Links</h6>
                     <ul class="list-unstyled footer-links">
-                        <li><a href="#">Home</a></li>
-                        <li><a href="#">Products</a></li>
-                        <li><a href="#">Reservations</a></li>
-                        <li><a href="#">Orders</a></li>
-                        <li><a href="#">About Us</a></li>
-                        <li><a href="#">Contact</a></li>
+                        <li><a asp-controller="Shop" asp-action="Index">Home</a></li>
+                        <li><a asp-controller="Shop" asp-action="Products">Products</a></li>
+                        <li><a asp-controller="Reservation" asp-action="Index">Reservations</a></li>
+                        <li><a asp-controller="Order" asp-action="Index">Orders</a></li>
+                        <li><a asp-controller="Shop" asp-action="About">About Us</a></li>
+                        <li><a asp-controller="Shop" asp-action="Contact">Contact</a></li>
+                        <li><a asp-controller="Shop" asp-action="ReturnPolicy">Return Policy</a></li>
+                        <li><button type="button" class="btn btn-link text-white text-decoration-none p-0" data-bs-toggle="modal" data-bs-target="#installAppModal"><i class="ti ti-download me-1"></i>Install App</button></li>
                     </ul>
                 </div>
 
@@ -218,16 +214,16 @@
                         <li><a href="#">Shipping &amp; Delivery</a></li>
                         <li><a href="#">Returns &amp; Exchanges</a></li>
                         <li><a href="#">Terms &amp; Conditions</a></li>
-                        <li><a href="#">Privacy Policy</a></li>
                     </ul>
                 </div>
 
                 <div class="col-md-3">
                     <h6 class="text-white fw-bold mb-3">Store Location</h6>
                     <ul class="list-unstyled footer-links">
-                        <li><i class="ti ti-map-pin me-1"></i>CJ Shoes Store, Purok Mahiwaga, Barangay Engkanto, Biringan City, Samar, Philippines 6700</li>
-                        <li><i class="ti ti-phone me-1"></i> 0977 123 4567</li>
-                        <li><i class="ti ti-mail me-1"></i> support@cjshoes.com</li>
+                        <li><i class="ti ti-id-badge"></i> Johnnas G. Chavez (Owner)</li>
+                        <li><i class="ti ti-map-pin me-1"></i> CJ Shoes Store, Bugo, Cagayan De Oro, Philippines 9000</li>
+                        <li><i class="ti ti-phone me-1"></i> 09455486442</li>
+                        <li><i class="ti ti-mail me-1"></i> johnnasguizonchaves@gmail.com</li>
                     </ul>
                 </div>
             </div>
@@ -238,6 +234,7 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/ui-helpers.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
     <script>
         const shopNotifBell = document.getElementById('shopNotifBell');
@@ -368,40 +365,7 @@
             });
         }
 
-        let deferredPrompt = null;
-        const installBtn = document.getElementById("installBtn");
-
-        window.addEventListener("beforeinstallprompt", e => {
-            e.preventDefault();
-            deferredPrompt = e;
-        });
-
-        window.addEventListener("appinstalled", () => {
-            deferredPrompt = null;
-            if (installBtn) installBtn.style.display = "none";
-        });
-
-        if (installBtn) {
-            if (window.matchMedia("(display-mode: standalone)").matches) {
-                installBtn.style.display = "none";
-            }
-
-            installBtn.addEventListener("click", async e => {
-                e.preventDefault();
-
-                if (deferredPrompt) {
-                    deferredPrompt.prompt();
-                    await deferredPrompt.userChoice;
-                    deferredPrompt = null;
-                    return;
-                }
-
-                const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-                alert(isIOS
-                    ? "To Install: tap the Share button, then choose 'Add to Home Screen'."
-                    : "No install prompt? The app may already be installed. Otherwise, open your browser menu (⋮) and tap 'Install app'.");
-            });
-        }
     </script>
+    @await Html.PartialAsync("_InstallAppModal")
 </body>
 </html>

@@ -156,6 +156,8 @@ namespace SmartOrderSystem.Controllers
                                     .Take(pageSize)
                                     .ToListAsync();
 
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return PartialView("_OrdersResults", orders);
             return View(orders);
         }
 
@@ -167,8 +169,95 @@ namespace SmartOrderSystem.Controllers
             if (order == null) return NotFound();
 
             order.shipping_address = FormatShippingAddress(order.ShippingAddress);
+            ViewBag.OrderReturn = await _context.OrderReturns
+                .AsNoTracking()
+                .FirstOrDefaultAsync(returnRequest => returnRequest.order_id == id);
 
             return View(order);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ApproveReturn(int orderId, string? resolution)
+        {
+            var selectedResolution = ReturnPolicy.Resolutions.FirstOrDefault(value =>
+                string.Equals(value, resolution?.Trim(), StringComparison.Ordinal));
+            if (selectedResolution == null)
+                return Json(new { success = false, message = "Select a valid return resolution." });
+
+            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            var returnRequest = await _context.OrderReturns
+                .FromSqlInterpolated($"SELECT * FROM order_returns WHERE order_id = {orderId} FOR UPDATE")
+                .FirstOrDefaultAsync();
+
+            if (returnRequest == null)
+                return Json(new { success = false, message = "Return request not found." });
+
+            if (!string.Equals(returnRequest.status, "Requested", StringComparison.Ordinal))
+                return Json(new { success = false, message = "This return request has already been reviewed." });
+
+            returnRequest.status = "Approved";
+            returnRequest.resolution = selectedResolution;
+            returnRequest.updated_at = PhTime.Now;
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            await _notificationService.NotifyCustomerAsync(
+                returnRequest.customer_id,
+                "ReturnApproved",
+                "Return Request Approved",
+                $"Your return request for order #ORD-{returnRequest.order_id:D4} was approved. Resolution: {selectedResolution}. Please bring the shoes with the box, tags, and your order number to CJ Shoes.",
+                orderId: returnRequest.order_id);
+
+            return Json(new
+            {
+                success = true,
+                message = "Return request approved.",
+                newStatus = "Approved",
+                resolution = selectedResolution
+            });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RejectReturn(int orderId, string? reason)
+        {
+            var selectedReason = ReturnPolicy.RejectReasons.FirstOrDefault(value =>
+                string.Equals(value, reason?.Trim(), StringComparison.Ordinal));
+            if (selectedReason == null)
+                return Json(new { success = false, message = "Select a valid return rejection reason." });
+
+            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            var returnRequest = await _context.OrderReturns
+                .FromSqlInterpolated($"SELECT * FROM order_returns WHERE order_id = {orderId} FOR UPDATE")
+                .FirstOrDefaultAsync();
+
+            if (returnRequest == null)
+                return Json(new { success = false, message = "Return request not found." });
+
+            if (!string.Equals(returnRequest.status, "Requested", StringComparison.Ordinal))
+                return Json(new { success = false, message = "This return request has already been reviewed." });
+
+            returnRequest.status = "Rejected";
+            returnRequest.admin_response = selectedReason;
+            returnRequest.updated_at = PhTime.Now;
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            await _notificationService.NotifyCustomerAsync(
+                returnRequest.customer_id,
+                "ReturnRejected",
+                "Return Request Rejected",
+                $"Your return request for order #ORD-{returnRequest.order_id:D4} was rejected. Reason: {selectedReason}",
+                orderId: returnRequest.order_id);
+
+            return Json(new
+            {
+                success = true,
+                message = "Return request rejected.",
+                newStatus = "Rejected",
+                adminResponse = selectedReason
+            });
         }
 
         // 3. CONFIRM ORDER: Validate stock -> Minus stock -> Pending -> Confirmed
@@ -247,76 +336,160 @@ namespace SmartOrderSystem.Controllers
         }
 
         // 4. CANCEL ORDER
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CancelOrder(int orderId, string reason)
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-
+            await using var transaction =
+            await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             try
             {
                 var order = await _context.Orders
-                    .FromSqlInterpolated($"SELECT * FROM orders WHERE order_id = {orderId} FOR UPDATE")
-                    .FirstOrDefaultAsync();
+                .FromSqlInterpolated(
+                $"SELECT * FROM orders WHERE order_id = {orderId} FOR UPDATE")
+                .FirstOrDefaultAsync();
 
                 if (order == null)
-                    return Json(new { success = false, message = "Order not found." });
-
-                await _context.Entry(order).Collection(o => o.OrderItems).LoadAsync();
-
-                if (string.IsNullOrWhiteSpace(reason))
-                    return Json(new { success = false, message = "A cancellation reason is required." });
-
-                var currentStatus = order.status?.Trim().ToLower();
-                var cancellableStatuses = new[] { "pending", "confirmed", "preparing" };
-
-                if (!cancellableStatuses.Contains(currentStatus))
-                    return Json(new { success = false, message = "This order can no longer be cancelled because it has already been shipped or completed." });
-
-                if (currentStatus == "confirmed" || currentStatus == "preparing")
                 {
-                    var refundedQuantities = order.OrderItems
-                        .GroupBy(item => item.inventory_id)
-                        .ToDictionary(group => group.Key, group => group.Sum(item => item.quantity));
-
-                    var inventoryIds = refundedQuantities.Keys.OrderBy(x => x).ToList();
-                    var lockedInventory = await _context.LockInventoryRowsAsync(inventoryIds);
-
-                    foreach (var refunded in refundedQuantities)
+                    return Json(new
                     {
-                        if (lockedInventory.TryGetValue(refunded.Key, out var shoe))
-                        {
-                            shoe.quantity_in_stock += refunded.Value;
-                        }
-                    }
+                        success = false,
+                        message = "Order not found."
+                    });
                 }
 
-                order.status = "Cancelled";
-                order.shipping_status = "Cancelled";
-                order.cancellation_reason = reason;
-                order.updated_at = PhTime.Now;
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
+                await _context.Entry(order)
+                .Collection(o => o.OrderItems)
+                .LoadAsync();
 
-                await _notificationService.NotifyCustomerAsync(
-                    order.customer_id,
-                    "Cancelled",
-                    "Order Cancelled",
-                    $"Your order #ORD-{order.order_id:D4} was cancelled. Reason: {reason}",
-                    orderId: order.order_id);
-                await SendStatusEmailAsync(
-                    order,
-                    "Cancelled",
-                    $"Your order #ORD-{order.order_id:D4} was cancelled. Reason: {reason}");
+                var cancellationReason = reason?.Trim();
 
-                return Json(new { success = true, message = "The order was cancelled successfully." });
-            }
-            catch (Exception ex) when (IsRetryableLockFailure(ex))
+                if (string.IsNullOrWhiteSpace(cancellationReason))
+                {
+                    return Json(new
+                {
+                    success = false,
+                    message = "A cancellation reason is required."
+                });
+                }
+
+        var currentStatus = order.status?.Trim();
+
+        var cancellableStatuses = new[]
+        {
+            "Pending",
+            "Confirmed",
+            "Preparing"
+        };
+
+        if (!cancellableStatuses.Contains(
+                currentStatus,
+                StringComparer.OrdinalIgnoreCase))
+        {
+            return Json(new
             {
-                await transaction.RollbackAsync();
-                return Json(new { success = false, message = "Database contention prevented cancelling this order. Please retry." });
+                success = false,
+                message = "This order can no longer be cancelled because it has already been shipped or completed."
+            });
+        }
+
+        if (string.Equals(currentStatus, "Confirmed",
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(currentStatus, "Preparing",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            var refundedQuantities = order.OrderItems
+                .GroupBy(item => item.inventory_id)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Sum(item => item.quantity));
+
+            var inventoryIds = refundedQuantities.Keys
+                .OrderBy(id => id)
+                .ToList();
+
+            var lockedInventory =
+                await _context.LockInventoryRowsAsync(inventoryIds);
+
+            foreach (var refunded in refundedQuantities)
+            {
+                if (lockedInventory.TryGetValue(
+                        refunded.Key, out var shoe))
+                {
+                    shoe.quantity_in_stock += refunded.Value;
+                }
             }
         }
+
+        var now = PhTime.Now;
+
+        order.status = "Cancelled";
+        order.shipping_status = "Cancelled";
+        order.cancellation_reason = cancellationReason;
+        order.updated_at = now;
+
+        // Save the customer notification in the same transaction.
+        _context.Notifications.Add(new Notification
+        {
+            customer_id = order.customer_id,
+            order_id = order.order_id,
+            type = "Cancelled",
+            title = "Order Cancelled",
+            message = $"Your order #ORD-{order.order_id:D4} was cancelled. Reason: {cancellationReason}",
+            created_at = now,
+            is_read = false
+        });
+
+        // Order update, inventory restoration, and notification
+        // are saved together.
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        // Email is sent after the database transaction succeeds.
+        await SendStatusEmailAsync(
+            order,
+            "Cancelled",
+            $"Your order #ORD-{order.order_id:D4} was cancelled. Reason: {cancellationReason}");
+
+        return Json(new
+        {
+            success = true,
+            message = "The order was cancelled successfully. The customer has been notified.",
+            newStatus = "Cancelled"
+        });
+    }
+    catch (Exception ex) when (IsRetryableLockFailure(ex))
+    {
+        await transaction.RollbackAsync();
+
+        _logger.LogWarning(
+            ex,
+            "Database lock conflict while cancelling order {OrderId}",
+            orderId);
+
+        return Json(new
+        {
+            success = false,
+            message = "Database contention prevented cancelling this order. Please retry."
+        });
+    }
+    catch (Exception ex)
+    {
+        await transaction.RollbackAsync();
+
+        _logger.LogError(
+            ex,
+            "Failed to cancel order {OrderId}",
+            orderId);
+
+        return Json(new
+        {
+            success = false,
+            message = "Unable to cancel this order right now. Please try again."
+        });
+    }
+}
 
         // 5. MARK AS PAID (COD): Delivered -> Completed
         [HttpPost]
@@ -329,6 +502,16 @@ namespace SmartOrderSystem.Controllers
                 .FirstOrDefaultAsync();
             if (order == null)
                 return Json(new { success = false, message = "Order not found." });
+
+            var returnRequest = await _context.OrderReturns
+                .AsNoTracking()
+                .FirstOrDefaultAsync(request => request.order_id == orderId);
+            if (returnRequest != null &&
+                (returnRequest.status == "Requested" ||
+                 (returnRequest.status == "Approved" && returnRequest.resolution == "Refund")))
+            {
+                return Json(new { success = false, message = "This order has a return request that must be resolved first." });
+            }
 
             if (order.status?.Trim().ToLower() != "delivered")
                 return Json(new { success = false, message = "This order cannot be marked as paid yet." });
@@ -348,7 +531,7 @@ namespace SmartOrderSystem.Controllers
                 "Completed",
                 $"Payment for your order #ORD-{order.order_id:D4} has been recorded.");
 
-            return Json(new { success = true, message = "The order was marked as paid and completed." });
+            return Json(new { success = true, message = "The order was marked as paid and completed.", newStatus = "Completed", paymentStatus = "Paid" });
         }
 
         [HttpPost]
@@ -392,6 +575,8 @@ namespace SmartOrderSystem.Controllers
             if (!allowedTransitions.TryGetValue(normalizedCurrentStatus, out var allowedStatuses) ||
             !allowedStatuses.Contains(normalizedNextStatus, StringComparer.OrdinalIgnoreCase))
             {
+                if (IsAjaxRequest())
+                    return BadRequest(new { success = false, message = "That order status transition is not allowed." });
                 TempData["Error"] = "That order status transition is not allowed.";
                 return RedirectToAction(nameof(Details), new { id = orderId });
             }
@@ -401,6 +586,8 @@ namespace SmartOrderSystem.Controllers
 
             if (trimmedCourier?.Length > 100 || trimmedTracking?.Length > 100)
             {
+                if (IsAjaxRequest())
+                    return BadRequest(new { success = false, message = "Courier and tracking number must be 100 characters or fewer." });
                 TempData["Error"] = "Courier and tracking number must be 100 characters or fewer.";
                 return RedirectToAction(nameof(Details), new { id = orderId });
             }
@@ -412,6 +599,8 @@ namespace SmartOrderSystem.Controllers
 
                 if (string.IsNullOrWhiteSpace(finalCourier) || string.IsNullOrWhiteSpace(finalTracking))
                 {
+                    if (IsAjaxRequest())
+                        return BadRequest(new { success = false, message = "Courier and tracking number are required before marking the order as In Transit." });
                     TempData["Error"] = "Courier and tracking number are required before marking the order as In Transit.";
                     return RedirectToAction(nameof(Details), new { id = orderId });
                 }
@@ -438,9 +627,23 @@ namespace SmartOrderSystem.Controllers
             await _notificationService.NotifyCustomerAsync(order.customer_id, order.status!, notifTitle, notifMessage, orderId: order.order_id);
             await SendStatusEmailAsync(order, order.status!, notifMessage);
 
-            TempData["Success"] = $"Order #ORD-{order.order_id:D4} is now {order.status}. Customer has been notified.";
+            var message = $"Order #ORD-{order.order_id:D4} is now {order.status}. Customer has been notified.";
+            if (IsAjaxRequest())
+                return Json(new
+                {
+                    success = true,
+                    message,
+                    newStatus = order.status,
+                    courier = order.courier,
+                    trackingNumber = order.tracking_number
+                });
+
+            TempData["Success"] = message;
 
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
+
+        private bool IsAjaxRequest()
+            => string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
     }
 }

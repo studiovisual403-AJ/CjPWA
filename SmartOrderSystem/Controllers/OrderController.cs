@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartOrderSystem.Data;
 using SmartOrderSystem.Helpers;
+using SmartOrderSystem.Models;
 using SmartOrderSystem.ViewModels;
 using MySqlConnector;
 using System.Data;
@@ -10,6 +11,8 @@ namespace SmartOrderSystem.Controllers
 {
     public class OrderController : Controller
     {
+        public static readonly string[] CancelReasons = { "Changed my mind", "Ordered by mistake", "Wrong size or variant selected", "Found a better price elsewhere", "Delivery takes too long", "Need to change address or contact details", "Others" };
+
         private readonly ApplicationDbContext _context;
 
         public OrderController(ApplicationDbContext context)
@@ -108,20 +111,18 @@ namespace SmartOrderSystem.Controllers
         // POST: /Order/Cancel
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Cancel(int id, string? reason, string? otherReason)
+        public async Task<IActionResult> Cancel(int id, string? reason)
         {
             var customerId = await GetCurrentCustomerIdAsync();
             if (customerId == null)
                 return RedirectToAction("Login", "Account");
 
-            var finalReason = (reason == "Other" ? otherReason : reason)?.Trim();
-            if (string.IsNullOrEmpty(finalReason))
+            var finalReason = CancelReasons.FirstOrDefault(r => string.Equals(r, reason?.Trim(), StringComparison.Ordinal));
+            if (finalReason == null)
             {
                 TempData["OrderError"] = "Select a reason for cancelling.";
                 return RedirectToAction(nameof(Details), new { id });
             }
-            if (finalReason.Length > 200)
-                finalReason = finalReason[..200];
 
             var customerIdValue = customerId.Value;
 
@@ -182,6 +183,85 @@ namespace SmartOrderSystem.Controllers
             return RedirectToAction(nameof(Details), new { id });
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RequestReturn(int id, string? reason)
+        {
+            var customerId = await GetCurrentCustomerIdAsync();
+            if (customerId == null)
+                return RedirectToAction("Login", "Account");
+
+            var order = await _context.Orders
+                .FirstOrDefaultAsync(o => o.order_id == id && o.customer_id == customerId.Value);
+
+            if (order == null)
+                return NotFound();
+
+            if (!string.Equals(order.status?.Trim(), "Delivered", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(order.status?.Trim(), "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["OrderError"] = "Returns can only be requested for delivered or completed orders.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            const string existingReturnMessage = "A return request has already been submitted for this order.";
+            if (await _context.OrderReturns.AnyAsync(returnRequest => returnRequest.order_id == id))
+            {
+                TempData["OrderError"] = existingReturnMessage;
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var selectedReason = ReturnPolicy.Reasons.FirstOrDefault(returnReason =>
+                string.Equals(returnReason.Name, reason?.Trim(), StringComparison.Ordinal));
+            if (selectedReason == null)
+            {
+                TempData["OrderError"] = "Select a valid return reason.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var now = PhTime.Now;
+            var deliveredAt = order.updated_at ?? order.order_date;
+            if (!ReturnPolicy.IsWithinWindow(selectedReason.Name, deliveredAt, now))
+            {
+                TempData["OrderError"] = "The return period for this reason has passed.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            _context.OrderReturns.Add(new OrderReturn
+            {
+                order_id = order.order_id,
+                customer_id = customerId.Value,
+                reason = selectedReason.Name,
+                status = "Requested",
+                requested_at = now,
+                updated_at = now
+            });
+            _context.Notifications.Add(new Notification
+            {
+                customer_id = customerId.Value,
+                order_id = order.order_id,
+                type = "ReturnRequested",
+                title = "Return Requested",
+                message = $"Your return request for order #ORD-{order.order_id:D4} has been received and is awaiting review.",
+                created_at = now,
+                is_read = false
+            });
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (
+                ex.GetBaseException() is MySqlException { Number: 1062 })
+            {
+                TempData["OrderError"] = existingReturnMessage;
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            TempData["OrderSuccess"] = "Your return request has been submitted for review.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         // GET: /Order/Details
         public async Task<IActionResult> Details(int id, string? tab, string? sort)
         {
@@ -207,17 +287,32 @@ namespace SmartOrderSystem.Controllers
                 .Where(r => shoeIds.Contains(r.shoe_id) && r.customer_id == customerId.Value)
                 .ToDictionaryAsync(r => r.shoe_id, r => (int?)r.rating);
 
+            var returnRequest = await _context.OrderReturns
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.order_id == order.order_id);
+            var deliveredAt = order.updated_at ?? order.order_date;
+            var canRequestReturn =
+                (string.Equals(order.status?.Trim(), "Delivered", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(order.status?.Trim(), "Completed", StringComparison.OrdinalIgnoreCase)) &&
+                returnRequest == null;
+
             var vm = new CustomerOrderDetailsViewModel
             {
                 OrderId = order.order_id,
                 OrderDate = order.order_date,
                 UpdatedAt = order.updated_at,
-                Status = order.status,
+                Status = order.status ?? string.Empty,
                 PaymentMethod = order.payment_method,
                 PaymentStatus = order.payment_status,
                 Courier = order.courier,
                 TrackingNumber = order.tracking_number,
                 CancellationReason = order.cancellation_reason,
+                ReturnStatus = returnRequest?.status,
+                ReturnReason = returnRequest?.reason,
+                ReturnResolution = returnRequest?.resolution,
+                ReturnAdminResponse = returnRequest?.admin_response,
+                CanRequestReturn = canRequestReturn,
+                DeliveredAt = deliveredAt,
                 TotalAmount = order.total_amount,
                 ShippingFee = order.shipping_fee,
                 ReturnTab = string.IsNullOrWhiteSpace(tab) ? "All" : tab,

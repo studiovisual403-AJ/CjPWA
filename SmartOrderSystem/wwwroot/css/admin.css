@@ -2515,6 +2515,7 @@ button[type="submit"].btn-secondary:hover {
     margin-top: 20px;
 }
 /* ===== Order Details styles (oa-) — Used by: Views/OrdersManagement/Details.cshtml, wwwroot/js/orders-management.js ===== */
+.oa-return-card { border-top: 3px solid #0d6efd !important; }
 .oa-status-badge {
     padding: .5rem 1rem;
     font-weight: 600;
@@ -3149,3 +3150,58 @@ button[type="submit"].btn-secondary:hover {
 .report-explain { margin-top: .5rem; font-size: .85rem; color: #555; }
 .report-explain summary { cursor: pointer; font-weight: 600; color: #444; }
 .report-explain p { margin: .5rem 0 0; }
+/* AJAX list and chart loading feedback */
+.admin-ajax-results {
+    position: relative;
+    transition: opacity .15s ease;
+}
+
+.admin-ajax-results[aria-busy="true"] {
+    opacity: .58;
+    pointer-events: none;
+}
+
+.admin-ajax-results[aria-busy="true"]::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2rem;
+    height: 2rem;
+    margin: -1rem;
+    border: 3px solid #d1d5db;
+    border-top-color: #dc3545;
+    border-radius: 50%;
+    animation: admin-ajax-spin .7s linear infinite;
+}
+
+@keyframes admin-ajax-spin {
+    to { transform: rotate(360deg); }
+}
+
+.sd-charts-grid[aria-busy="true"] .sd-card,
+.sd-kpi-grid[aria-busy="true"] .sd-kpi-card,
+.sd-card[aria-busy="true"] {
+    opacity: .58;
+}
+
+.sd-charts-grid[aria-busy="true"],
+.sd-card[aria-busy="true"] {
+    position: relative;
+    cursor: progress;
+}
+
+.sd-charts-grid[aria-busy="true"]::after,
+.sd-card[aria-busy="true"]::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2rem;
+    height: 2rem;
+    margin: -1rem;
+    border: 3px solid #d1d5db;
+    border-top-color: #dc3545;
+    border-radius: 50%;
+    animation: admin-ajax-spin .7s linear infinite;
+}

@@ -1,0 +1,13 @@
+@{
+    ViewData["Title"] = "Return Policy";
+    Layout = "~/Views/Shared/_ShopLayout.cshtml";
+}
+
+<div class="shop-container py-4">
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <h1 class="h3 fw-bold mb-4">Return Policy</h1>
+            @await Html.PartialAsync("_ReturnPolicy")
+        </div>
+    </div>
+</div>

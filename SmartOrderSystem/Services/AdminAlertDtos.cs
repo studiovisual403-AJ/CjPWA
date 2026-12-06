@@ -6,12 +6,14 @@ namespace SmartOrderSystem.Services
         public List<PendingOrderAlertDto> PendingOrders { get; set; } = new();
         public int PendingReservationCount { get; set; }
         public List<PendingReservationAlertDto> PendingReservations { get; set; } = new();
+        public int PendingReturnCount { get; set; }
+        public List<PendingReturnAlertDto> PendingReturns { get; set; } = new();
         public int CancellationCount { get; set; }
         public List<CancelledOrderAlertDto> RecentCancellations { get; set; } = new();
         public int RopAlertCount { get; set; }
         public List<RopAlertDto> RopAlerts { get; set; } = new();
 
-        public int AttentionCount => PendingOrderCount + PendingReservationCount + RopAlertCount;
+        public int AttentionCount => PendingOrderCount + PendingReservationCount + PendingReturnCount + RopAlertCount;
     }
 
     public class PendingOrderAlertDto
@@ -32,6 +34,14 @@ namespace SmartOrderSystem.Services
         public DateTime ReservationDate { get; set; }
         public double AgeHours { get; set; }
         public bool IsOverdue { get; set; }
+    }
+
+    public class PendingReturnAlertDto
+    {
+        public int OrderId { get; set; }
+        public string CustomerName { get; set; } = string.Empty;
+        public string Reason { get; set; } = string.Empty;
+        public DateTime RequestedAt { get; set; }
     }
 
     public class CancelledOrderAlertDto
