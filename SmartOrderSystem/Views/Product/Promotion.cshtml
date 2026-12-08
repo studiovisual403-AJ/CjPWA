@@ -5,6 +5,7 @@
     var product = ViewData["Product"] as SmartOrderSystem.Models.ShoeCatalog;
     var inPeriod = PhTime.Now.Date >= Model.start_date.Date && PhTime.Now.Date <= Model.end_date.Date;
     var canSend = Model.promotion_id != 0 && Model.status == "Active" && inPeriod;
+    canSend = false;//just delete this line when you want to enable the send button
 }
 
 <div class="promo-container">
@@ -166,6 +167,7 @@
                         Sends the saved promotion to customers who opted in to receive promotions.
                         The email uses the saved details, so save your changes first.
                     </p>
+                    <span><strong>Disable for now until we get the permit from BIR</strong></span>
                     @if (!canSend)
                     {
                         <p class="promo-send-warning">
